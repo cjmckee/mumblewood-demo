@@ -107,7 +107,7 @@ function logText(w: World, text: string) {
 
 type Tab = 'colonists' | 'build' | 'ledger' | 'issues' | 'log' | 'menu';
 type Detail = { kind: 'colonist' | 'building'; id: number } | null;
-type GuideState = { state: 'new' | 'on' | 'off' | 'done'; seen: string[] };
+type GuideState = { state: 'new' | 'on' | 'off' | 'done'; seen: string[]; seed?: number };
 /** every line the guide shows, in one place for review: short, plain words, no semicolons */
 export const GUIDE_TEXT = {
   welcome: {
@@ -265,8 +265,8 @@ export class UI {
   onSpeed: (s: number) => void = () => {};
   onRestart: () => void = () => {};
   /** run history from this browser, shown on the end screen */
-  profile: { runs: { result: string; day: number; charters: number; at?: string; name?: string }[]; firstRunDone?: boolean; guide?: GuideState } = { runs: [] };
-  /** the profile changed and should be saved (the first-run guide finished) */
+  profile: { runs: { result: string; day: number; charters: number; at?: string; name?: string }[]; guide?: GuideState; /** browser checks only: colonies start without the tour */ noTour?: boolean } = { runs: [] };
+  /** the profile changed and should be saved (the guide moved on) */
   onProfile: () => void = () => {};
   private lastCoach = '';
   private picking: number | null = null; // errand id whose colonist picker is open
@@ -640,11 +640,12 @@ export class UI {
   }
 
   // ---------- the guide: a welcome card, the day-1 "Make camp" checklist, and the first charter's tips ----------
-  /** where the guide stands: 'new' shows the welcome card, 'on' runs the steps, 'off' was skipped, 'done' finished.
-   *  A profile from before the guide counts as off once it has a finished run or the old first-run pulse was done. */
+  /** where the guide stands for this colony: 'new' shows the welcome card, 'on' runs the steps, 'off' was skipped,
+   *  'done' finished. Every new colony starts the tour again (Skip tour is always there). A save from before the guide,
+   *  already past day 1, starts with it off. */
   private get guide(): GuideState {
-    const p = this.profile;
-    if (!p.guide) p.guide = { state: p.runs.length || p.firstRunDone ? 'off' : 'new', seen: [] };
+    const p = this.profile, w = this.getWorld();
+    if (!p.guide || p.guide.seed !== w.seed) p.guide = { state: day(w) <= 1 && !p.noTour ? 'new' : 'off', seen: [], seed: w.seed };
     return p.guide;
   }
   private guideSet(state: GuideState['state'], reset = false) {

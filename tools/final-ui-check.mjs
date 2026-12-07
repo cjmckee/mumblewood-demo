@@ -28,7 +28,7 @@ function finishCharter(option = 'hall') {
 try {
  for (const [width, height] of [[1440, 1000], [390, 844], [320, 640]]) {
   const context = await browser.newContext({ viewport: { width, height }, reducedMotion: 'no-preference', offline: true });
-  await context.addInitScript(() => { try { const k = 'mumblewood.profile.v2'; const p = JSON.parse(localStorage.getItem(k) || '{"runs":[],"unlocks":[]}'); if (!p.guide) { p.guide = { state: 'off', seen: [] }; localStorage.setItem(k, JSON.stringify(p)); } } catch {} }); // these checks start past the welcome tour
+  await context.addInitScript(() => { try { const k = 'mumblewood.profile.v2'; const p = JSON.parse(localStorage.getItem(k) || '{"runs":[],"unlocks":[]}'); p.noTour = true; localStorage.setItem(k, JSON.stringify(p)); } catch {} }); // these checks start past the welcome tour
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.setContent(readFileSync(`${out}/index.html`, 'utf8'));

@@ -9,7 +9,7 @@ const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PAT
 try {
   for (const [device, width, height] of [['desktop', 1440, 1100], ['phone', 390, 844], ['small-phone', 320, 640]]) {
     const ctx = await browser.newContext({ viewport: { width, height }, reducedMotion: 'reduce' });
-    await ctx.addInitScript(() => { try { const k = 'mumblewood.profile.v2'; const p = JSON.parse(localStorage.getItem(k) || '{"runs":[],"unlocks":[]}'); if (!p.guide) { p.guide = { state: 'off', seen: [] }; localStorage.setItem(k, JSON.stringify(p)); } } catch {} }); // these checks start past the welcome tour
+    await ctx.addInitScript(() => { try { const k = 'mumblewood.profile.v2'; const p = JSON.parse(localStorage.getItem(k) || '{"runs":[],"unlocks":[]}'); p.noTour = true; localStorage.setItem(k, JSON.stringify(p)); } catch {} }); // these checks start past the welcome tour
     const page = await ctx.newPage(), errors = [];
     page.setDefaultTimeout(10000);
     page.on('pageerror', e => errors.push(e.message));
