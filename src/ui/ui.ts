@@ -107,6 +107,25 @@ function logText(w: World, text: string) {
 
 type Tab = 'colonists' | 'build' | 'ledger' | 'issues' | 'log' | 'menu';
 type Detail = { kind: 'colonist' | 'building'; id: number } | null;
+type GuideState = { state: 'new' | 'on' | 'off' | 'done'; seen: string[] };
+/** every line the guide shows, in one place for review: short, plain words, no semicolons */
+export const GUIDE_TEXT = {
+  welcome: {
+    title: 'Welcome to Mumblewood',
+    lines: ['Your settlers have reached the frontier. Today, make camp.', 'Tomorrow the Crown sends your first charter. Finish three charters to win.'],
+    go: 'Show me', skip: 'Skip tour',
+  },
+  items: { desk: 'Place a research desk', meet: 'Meet a settler', work: 'Set their work', research: 'Start research' },
+  place: 'Pick a spot. Settlers bring the wood and build it.',
+  wants: 'Each settler wants a few things. Meet their wants to lift their mood.',
+  mood: 'Happy settlers work well. Unhappy ones stop working, and very unhappy ones leave.',
+  work: 'Settlers choose their own jobs. 1 comes first. Tap a number to change it.',
+  research: 'Research adds new buildings. Pick one.',
+  study: 'Choose who studies at the desk.',
+  ready: 'Camp is ready. The first charter comes tomorrow morning.',
+  blueprint: 'Pick a new building for your town. Working on a charter earns you more.',
+  charter: 'This is your goal. Each third you finish brings a new blueprint.',
+};
 
 const goodName = (r: ResourceId) => RESOURCES.find(x => x.id === r)!.name.toLowerCase();
 /** Help chips are separate controls, so inspecting one never recruits a settler. */
@@ -206,6 +225,7 @@ const TROPHY_GLYPH = svg('<path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3
 const SKULL_GLYPH = svg('<circle cx="12" cy="11" r="7"/><path d="M9 11h.01M15 11h.01M10 18v3M14 18v3"/>');
 const SAVE_GLYPH = svg('<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>');
 const PLUS_GLYPH = svg('<path d="M12 5v14M5 12h14"/>', 2.4);
+const HELP_GLYPH = svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>');
 const LABEL_GLYPH = svg('<path d="M4 7h10l4 5-4 5H4z"/>');
 const MOTION_GLYPH = svg('<path d="M3 12h4l3-7 4 14 3-7h4"/>');
 const DICE_GLYPH = svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 9h.01M15 15h.01M15 9h.01M9 15h.01M12 12h.01" stroke-width="2.8"/>');
@@ -245,7 +265,7 @@ export class UI {
   onSpeed: (s: number) => void = () => {};
   onRestart: () => void = () => {};
   /** run history from this browser, shown on the end screen */
-  profile: { runs: { result: string; day: number; charters: number; at?: string; name?: string }[]; firstRunDone?: boolean } = { runs: [] };
+  profile: { runs: { result: string; day: number; charters: number; at?: string; name?: string }[]; firstRunDone?: boolean; guide?: GuideState } = { runs: [] };
   /** the profile changed and should be saved (the first-run guide finished) */
   onProfile: () => void = () => {};
   private lastCoach = '';
@@ -307,7 +327,7 @@ export class UI {
   private sheetKey = '';
   private sheetScroll = new Map<string, number>();
   private returnFocus: { act: string; arg: string } | null = null;
-  get blocksSimulation() { const w0 = this.getWorld(); return (w0.status === 'playing' && !w0.decisions.length && alive(w0).some(c => c.settling)) || this.strainOpen || this.picking != null || this.help != null || this.naming(this.getWorld()); }
+  get blocksSimulation() { const w0 = this.getWorld(); return this.guideWelcome(w0) || (w0.status === 'playing' && !w0.decisions.length && alive(w0).some(c => c.settling)) || this.strainOpen || this.picking != null || this.help != null || this.naming(this.getWorld()); }
   /** the first charter is picked and the colony hasn't been named yet */
   private naming(w: World) { return w.status === 'playing' && !w.named && !!(w.charter || w.chartersDone.length) && !this.resumeOpen; }
 
@@ -342,6 +362,9 @@ export class UI {
     root.addEventListener('click', e => { if (!(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLInputElement)) this.click(e); });
     // a tap is press then release on the same element; a redraw in between replaces it and the click never lands
     root.addEventListener('pointerdown', e => { if ((e.target as HTMLElement).closest?.('#hud,#sheet,#placebar,#modal,#peekbar')) this.pressing = true; }, true);
+    // the guide's line follows its target as panels scroll and the window changes size
+    root.addEventListener('scroll', () => this.placeGuide(), true);
+    window.addEventListener('resize', () => this.placeGuide());
     const release = () => { if (this.pressing) setTimeout(() => { this.pressing = false; }, 0); };
     window.addEventListener('pointerup', release, true); window.addEventListener('pointercancel', release, true);
     window.addEventListener('keydown', e => this.keyboard(e));
@@ -473,11 +496,15 @@ export class UI {
         try { localStorage.setItem(CHARTER_DISPLAY_KEY, String(this.charterCollapsed)); } catch { /* Keep the session preference. */ }
         break;
       case 'help': this.help = arg; break;
+      case 'guide-start': this.guideSet('on'); break;
+      case 'guide-skip': this.guideSet('off'); break;
+      case 'guide-next': this.guideSee(arg); break;
+      case 'guide-replay': this.guideSet('new', true); this.open = false; this.detail = null; break;
       case 'help-close': this.help = null; break;
       case 'colonist-filter': this.colonistFilter = arg; break;
       case 'colonist-sort': this.colonistSort = arg; break;
       case 'colonist-view': this.colonistView = arg === 'work' ? 'work' : 'list'; break;
-      case 'prio': { const [cid, k] = arg.split(':'); const c = colonistById(this.getWorld(), Number(cid)); if (c) { const cur = prioOf(this.getWorld(), c, k as WorkKind); this.send({ type: 'prio', colonist: c.id, work: k as WorkKind, level: cur === 0 ? 1 : cur === 4 ? 0 : cur + 1 }); } break; }
+      case 'prio': { const [cid, k] = arg.split(':'); const c = colonistById(this.getWorld(), Number(cid)); if (c) { const cur = prioOf(this.getWorld(), c, k as WorkKind); this.send({ type: 'prio', colonist: c.id, work: k as WorkKind, level: cur === 0 ? 1 : cur === 4 ? 0 : cur + 1 }); if (this.guideActive(this.getWorld())) this.guideSee('work'); } break; }
       case 'settle': this.send({ type: 'settle', colonist: Number(arg) }); break;
       case 'building-filter': this.buildingFilter = arg; break;
       case 'build-mode': this.buildMode = arg; this.destination = null; break;
@@ -609,36 +636,127 @@ export class UI {
     this.renderModal(w, force);
     this.renderPlaceBar(w);
     (this.root.querySelector('#sheet') as HTMLElement).hidden = !!this.view.placing || this.view.pathMode;
-    this.coach(w);
+    this.renderGuide(w);
   }
 
+  // ---------- the guide: a welcome card, the day-1 "Make camp" checklist, and the first charter's tips ----------
+  /** where the guide stands: 'new' shows the welcome card, 'on' runs the steps, 'off' was skipped, 'done' finished.
+   *  A profile from before the guide counts as off once it has a finished run or the old first-run pulse was done. */
+  private get guide(): GuideState {
+    const p = this.profile;
+    if (!p.guide) p.guide = { state: p.runs.length || p.firstRunDone ? 'off' : 'new', seen: [] };
+    return p.guide;
+  }
+  private guideSet(state: GuideState['state'], reset = false) {
+    const g = this.guide; g.state = state; if (reset) g.seen = []; this.onProfile(); this.lastModal = ''; this.lastHud = '';
+  }
+  private guideSee(key: string) { const g = this.guide; if (!g.seen.includes(key)) { g.seen.push(key); this.onProfile(); this.lastHud = ''; } }
+  private guideWelcome(w: World) { return this.guide.state === 'new' && w.status === 'playing' && !this.resumeOpen; }
+  private guideActive(w: World) { return this.guide.state === 'on' && w.status === 'playing' && !this.resumeOpen; }
+  /** the checklist runs until the first charter is offered: after that only the charter tips are left */
+  private campItems(w: World): { id: string; label: string; done: boolean }[] | null {
+    if (w.charterOffered || w.charter || w.chartersDone.length) return null;
+    const seen = this.guide.seen, desks = w.buildings.filter(b => b.def === 'desk');
+    const studying = !!w.research?.done.length || (!!w.research?.current && desks.some(b => b.built && workersAt(w, b.uid).length));
+    return [
+      { id: 'desk', label: GUIDE_TEXT.items.desk, done: desks.length > 0 },
+      { id: 'meet', label: GUIDE_TEXT.items.meet, done: seen.includes('mood') },
+      { id: 'work', label: GUIDE_TEXT.items.work, done: seen.includes('work') },
+      { id: 'research', label: GUIDE_TEXT.items.research, done: studying },
+    ];
+  }
   /**
-   * The first-run guide: on a player's first run only, a soft pulse on the next thing to tap until a research desk is
-   * built and staffed. No words: the Build tab, then Build new, then the desk, then Place here; once it's built, the
-   * Studying chip (or the charter card that holds it), the Staff button and an Assign button.
+   * The guide's next step: what to light up and, when it's the thing being taught, one line beside it. Taps to get
+   * there (a tab, Build new) only pulse. A line with `next` waits for a tap on its button; the others finish when the
+   * player does the thing. `modal` lines go inside the decision card.
    */
-  private coach(w: World) {
-    for (const el of this.root.querySelectorAll('.coach')) el.classList.remove('coach');
-    if (this.profile.firstRunDone || this.profile.runs.length || w.status !== 'playing') return;
-    const desks = w.buildings.filter(b => b.def === 'desk');
-    if (desks.some(b => b.built && workersAt(w, b.uid).length)) { this.profile.firstRunDone = true; this.onProfile(); return; }
-    if (w.decisions.length && !this.peeking) return;
-    let sel = '';
-    if (!desks.length) {
-      sel = this.view.placing?.def === 'desk' ? '#placebar [data-act=place-confirm]'
-        : !this.open || this.tab !== 'build' || this.detail || this.destination ? '#sheet [data-act=tab][data-arg=build]'
-        : this.buildMode !== 'catalog' ? '[data-act=build-mode][data-arg=catalog]' : '#sheet [data-act=build][data-arg=desk]';
-    } else if (desks.some(b => b.built)) {
-      const desk = desks.find(b => b.built)!;
-      sel = this.detail?.kind === 'building' && this.detail.id === desk.uid ? `#sheet [data-act=assign][data-arg$=":${desk.uid}"]`
-        : this.destination?.kind === 'research' ? '.rcur [data-act=desk]' : '#hud [data-act=research-open]';
+  private guideStep(w: World): { sel: string; text?: string; next?: string; modal?: boolean } | null {
+    if (!this.guideActive(w)) return null;
+    const seen = this.guide.seen, d = w.decisions[0];
+    const items = this.campItems(w);
+    const open = (id: string) => items ? items.find(i => i.id === id && !i.done) : undefined;
+    if (d) {
+      if (this.peeking) return null;
+      if (d.kind === 'research' && items) return { sel: '#modal', text: GUIDE_TEXT.research, modal: true };
+      if (d.kind === 'blueprint' && (!seen.includes('blueprint') || this.guideCard === d)) { this.guideCard = d; this.guideSee('blueprint'); return { sel: '#modal', text: GUIDE_TEXT.blueprint, modal: true }; }
+      return null;
     }
-    if (!sel) return;
-    let el = this.root.querySelector<HTMLElement>(sel);
-    if (sel.includes('research-open') && (!el || !el.offsetParent)) el = this.root.querySelector<HTMLElement>('[data-act=charter-toggle]');
-    if (!el) return;
-    el.classList.add('coach');
-    if (sel !== this.lastCoach) { this.lastCoach = sel; el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    if (this.naming(w) || alive(w).some(c => c.settling)) return null;
+    const colonists = !this.open || this.tab !== 'colonists' || this.destination || this.detail?.kind === 'building' ? '#sheet [data-act=tab][data-arg=colonists]' : '';
+    const person = this.detail?.kind === 'colonist';
+    if (open('desk')) {
+      if (this.view.placing?.def === 'desk') return { sel: '#placebar', text: GUIDE_TEXT.place };
+      return { sel: !this.open || this.tab !== 'build' || this.detail || this.destination ? '#sheet [data-act=tab][data-arg=build]'
+        : this.buildMode !== 'catalog' ? '[data-act=build-mode][data-arg=catalog]' : '#sheet [data-act=build][data-arg=desk]' };
+    }
+    if (!seen.includes('mood')) {
+      if (person) return seen.includes('wants') || !this.root.querySelector('#sheet .wants')
+        ? { sel: '#sheet .ledger', text: GUIDE_TEXT.mood, next: 'mood' } : { sel: '#sheet .wants', text: GUIDE_TEXT.wants, next: 'wants' };
+      return { sel: colonists || '#sheet [data-act=colonist]' };
+    }
+    if (!seen.includes('work')) {
+      if (person) return { sel: '#sheet .prow', text: GUIDE_TEXT.work };
+      if (!colonists && this.colonistView === 'work') return { sel: '#sheet .wgrid', text: GUIDE_TEXT.work };
+      return { sel: colonists || '[data-act=colonist-view][data-arg=work]' };
+    }
+    if (open('research')) {
+      const desk = w.buildings.find(b => b.def === 'desk' && b.built);
+      if (!desk || !w.research?.current) return null;
+      if (this.detail?.kind === 'building' && this.detail.id === desk.uid) return { sel: `#sheet [data-act=assign][data-arg$=":${desk.uid}"]`, text: GUIDE_TEXT.study };
+      return { sel: this.destination?.kind === 'research' ? '.rcur [data-act=desk]' : '#hud [data-act=research-open]' };
+    }
+    if (items) return null;
+    if (w.charter && !seen.includes('charter')) return { sel: '#hud .status .meter', text: GUIDE_TEXT.charter, next: 'charter' };
+    return null;
+  }
+  private guideCard: Decision | null = null;
+  /** pulse the step's target and pin its line beside it */
+  private renderGuide(w: World) {
+    for (const el of this.root.querySelectorAll('.coach')) el.classList.remove('coach');
+    let tip = this.root.querySelector<HTMLElement>('#guide-tip');
+    if (this.guideActive(w) && w.charter && this.guide.seen.includes('charter')) this.guideSet('done');
+    const step = this.guideStep(w);
+    if (!step || step.modal) { if (tip) tip.hidden = true; return; }
+    let el = this.root.querySelector<HTMLElement>(step.sel);
+    if (step.sel.includes('research-open') && (!el || !el.offsetParent)) el = this.root.querySelector<HTMLElement>('[data-act=charter-toggle]');
+    if (!el || !el.offsetParent) { if (tip) tip.hidden = true; return; }
+    if (!step.text) el.classList.add('coach');
+    // an instant scroll: the panels redraw often, and a smooth one gets cut short
+    if (step.sel !== this.lastCoach) { this.lastCoach = step.sel; el.scrollIntoView({ block: step.text ? 'center' : 'nearest' }); }
+    if (!step.text) { if (tip) tip.hidden = true; return; }
+    if (!tip) { tip = document.createElement('div'); tip.id = 'guide-tip'; tip.setAttribute('role', 'status'); this.root.appendChild(tip); }
+    const html = `<p>${esc(step.text)}</p><div class="gt-acts">${step.next ? `<button type="button" class="act" data-act="guide-next" data-arg="${step.next}">${step.next === 'charter' ? 'Got it' : 'Next'}</button>` : ''}<button type="button" class="ghost" data-act="guide-skip">Skip tour</button></div>`;
+    if (tip.dataset.key !== step.sel + step.text) { tip.innerHTML = html; tip.dataset.key = step.sel + step.text; }
+    tip.hidden = false;
+    el.classList.add('guided');
+    this.guideTarget = el;
+    this.placeGuide();
+  }
+  private guideTarget: HTMLElement | null = null;
+  /** the line sits below its target, or above when there's no room, and never covers it */
+  placeGuide() {
+    const tip = this.root.querySelector<HTMLElement>('#guide-tip'), el = this.guideTarget;
+    for (const g of this.root.querySelectorAll('.guided')) if (g !== el) g.classList.remove('guided');
+    if (!tip || tip.hidden || !el || !el.isConnected) { if (tip && el && !el.isConnected) tip.hidden = true; return; }
+    const r = el.getBoundingClientRect(), box = this.root.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    const gap = 10, below = r.bottom + gap + t.height <= box.bottom - 8;
+    const top = below ? r.bottom + gap : Math.max(box.top + 8, r.top - gap - t.height);
+    const left = Math.min(Math.max(box.left + 8, r.left + r.width / 2 - t.width / 2), box.right - t.width - 8);
+    tip.style.top = `${top - box.top}px`; tip.style.left = `${left - box.left}px`;
+    tip.classList.toggle('above', !below);
+    tip.style.setProperty('--arrow', `${Math.min(Math.max(16, r.left + r.width / 2 - left), t.width - 16)}px`);
+  }
+  private welcomeCard() {
+    return `<div class="card-wrap welcome"><p class="eyebrow">A new colony</p><h2>${esc(GUIDE_TEXT.welcome.title)}</h2>
+      ${GUIDE_TEXT.welcome.lines.map(l => `<p class="lede">${esc(l)}</p>`).join('')}
+      <div class="opts"><button type="button" class="opt" data-act="guide-start"><b>${esc(GUIDE_TEXT.welcome.go)}</b></button></div>
+      <button type="button" class="ghost skip" data-act="guide-skip">${esc(GUIDE_TEXT.welcome.skip)}</button></div>`;
+  }
+  /** the checklist in the charter bar while there's no charter yet */
+  private campList(items: { id: string; label: string; done: boolean }[]) {
+    const next = items.find(i => !i.done);
+    return `<ol class="camp">${items.map(i => `<li class="${i.done ? 'done' : i === next ? 'next' : ''}"><span class="cb" aria-hidden="true">${i.done ? CHECK_GLYPH : ''}</span>${esc(i.label)}</li>`).join('')}</ol>
+      ${next ? '<button type="button" class="ghost text-link" data-act="guide-skip">Skip tour</button>' : `<p class="ch-label">${esc(GUIDE_TEXT.ready)}</p>`}`;
   }
 
   // ---------- HUD ----------
@@ -648,7 +766,8 @@ export class UI {
     const prog = charterProgress(w);
     // with earned drafts the bar shows the parts' average, the progress the drafts follow (START.drafts)
     const steps = draftSteps(w), pct = steps ? steps.ratio : prog?.ratio ?? 0;
-    const title = prog?.charter.name ?? (w.status === 'won' ? 'Town charter granted' : w.research && !w.charterOffered ? 'The Crown is watching' : 'Awaiting a charter');
+    const camp = this.guideActive(w) || this.guideWelcome(w) ? this.campItems(w) : null, campDone = camp?.filter(i => i.done).length ?? 0, campNext = camp?.find(i => !i.done);
+    const title = prog?.charter.name ?? (w.status === 'won' ? 'Town charter granted' : camp ? (campNext ? 'Make camp' : 'Camp is ready') : w.research && !w.charterOffered ? 'The Crown is watching' : 'Awaiting a charter');
     const issueCount = this.rankedIssues(w).length;
     const sc = START;
     const pips = Array.from({ length: sc.collapse.lost }, (_, i) => `<i class="pip${i < lost(w) ? ' on' : ''}"></i>`).join('');
@@ -694,14 +813,14 @@ export class UI {
       <div class="res">${res}</div>
       <section class="status${this.charterCollapsed ? ' is-collapsed' : ''}" aria-label="Charter and colony status">
         <button type="button" class="status-toggle" data-act="charter-toggle" aria-expanded="${!this.charterCollapsed}" aria-controls="colony-status-details" aria-label="${this.charterCollapsed ? 'Expand' : 'Collapse'} charter details: ${esc(title)}">
-          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : 'Colony status'}${issueCount ? ` · ⚠ ${issueCount}` : ''}</span></span>
+          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : camp ? (campNext ? `${campDone}/${camp.length} · Next: ${esc(campNext.label)}` : 'First charter tomorrow') : 'Colony status'}${issueCount ? ` · ⚠ ${issueCount}` : ''}</span></span>
           <svg class="status-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         ${prog ? `<div class="meter" role="progressbar" aria-label="Charter progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}"><i style="width:${(pct * 100).toFixed(1)}%"></i>${steps ? '<b class="tick" style="left:33.3%"></b><b class="tick" style="left:66.7%"></b>' : ''}</div>` : ''}
         <div id="colony-status-details" class="status-details" ${this.charterCollapsed ? 'hidden' : ''}>
         <div class="charter">
           ${prog ? `
-          ${this.requirementChips(w)}${feastBtn}${draftLine(steps)}` : w.research && !w.charterOffered ? `<div class="ch-label">The first charter arrives on the morning of day ${sc.firstCharterDay}.</div>` : ''}
+          ${this.requirementChips(w)}${feastBtn}${draftLine(steps)}` : camp ? this.campList(camp) : w.research && !w.charterOffered ? `<div class="ch-label">The first charter arrives on the morning of day ${sc.firstCharterDay}.</div>` : ''}
           ${researchChip}${concernCards(w)}
         </div>
         <div class="threats">
@@ -1195,6 +1314,7 @@ export class UI {
         : `<button type="button" class="mnew" data-act="restart">${PLUS_GLYPH}New colony</button>`}
       <div class="mruns-h"><h3 class="group">Runs</h3>${runs.length ? `<span class="mwins">${TROPHY_GLYPH}${wins} / ${runs.length}</span>` : ''}</div>
       <div class="mruns">${runs.slice(0, 20).map(run).join('') || '<p class="empty">No finished runs yet</p>'}</div>
+      <button type="button" class="mnew" data-act="guide-replay">${HELP_GLYPH}How to play</button>
       <h3 class="group">Settings</h3>
       <div class="msets"><div class="mset">${LABEL_GLYPH}<span>Building labels</span>${seg('labels', [['all', 'All'], ['selected', 'Selected']])}</div>
       <div class="mset">${MOTION_GLYPH}<span>Reduce motion</span>${box('calm')}</div></div>`;
@@ -1275,10 +1395,13 @@ export class UI {
         <div class="nrow"><input type="text" class="nin" data-name-input maxlength="${NAME_MAX}" value="${esc(this.nameInit)}" aria-label="Colony name" autocomplete="off" spellcheck="false"><button type="button" class="nroll" data-act="name-roll" title="Another name" aria-label="Another name">${DICE_GLYPH}</button></div>
         <button type="button" class="act nok" data-act="name-ok">Confirm</button></div>`;
     }
+    if (!html && this.guideWelcome(w)) html = this.welcomeCard();
     if (!html && this.help) html = this.helpCard(w);
     if (!html && this.strainOpen) html = this.strainCard(w);
     if (!html && this.picking != null) { const e = w.errands.find(x => x.id === this.picking); if (e) html = this.errandPicker(w, e, false); else this.picking = null; }
     if (html && w.status === 'playing') html = html.replace('<p class="eyebrow">', '<p class="eyebrow">Ⅱ Paused · ');
+    const guided = html && d ? this.guideStep(w) : null;
+    if (guided?.modal && guided.text) html = html.replace('</h2>', `</h2><p class="guide-line">${esc(guided.text)}</p>`);
     // a decision can be set aside to look at the colony: one button hides the whole card, and a bar brings it back
     const decisionKey = d ? JSON.stringify(d) : '';
     if (decisionKey !== this.peekKey) { this.peeking = false; this.peekKey = decisionKey; }

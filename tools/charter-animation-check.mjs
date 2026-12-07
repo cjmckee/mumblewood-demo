@@ -9,6 +9,7 @@ const out = 'dist/charter-prototype'; mkdirSync(`${out}/frames`, { recursive: tr
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || '/usr/bin/chromium', args: ['--no-sandbox', '--enable-unsafe-swiftshader'] });
 try {
   const context = await browser.newContext({ viewport: { width: 900, height: 1200 }, reducedMotion: 'no-preference' });
+  await context.addInitScript(() => { try { const k = 'mumblewood.profile.v2'; const p = JSON.parse(localStorage.getItem(k) || '{"runs":[],"unlocks":[]}'); if (!p.guide) { p.guide = { state: 'off', seen: [] }; localStorage.setItem(k, JSON.stringify(p)); } } catch {} }); // these checks start past the welcome tour
   const page = await context.newPage(), errors = [];
   page.on('pageerror', e => errors.push(e.message));
   await page.goto(`${base}/dist/charter-prototype/index.html`);

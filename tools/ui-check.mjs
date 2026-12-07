@@ -10,6 +10,7 @@ const check = (condition, message) => { console.log(`${condition ? 'ok' : 'FAIL'
 try {
 for (const [device,width,height] of [['desktop',1440,900],['phone',390,844],['small-phone',320,640]]) {
   const ctx = await browser.newContext({viewport:{width,height}});
+  await ctx.addInitScript(() => { try { const k = 'mumblewood.profile.v2'; const p = JSON.parse(localStorage.getItem(k) || '{"runs":[],"unlocks":[]}'); if (!p.guide) { p.guide = { state: 'off', seen: [] }; localStorage.setItem(k, JSON.stringify(p)); } } catch {} }); // these checks start past the welcome tour
   const p = await ctx.newPage(); const errors=[]; p.on('pageerror',e=>errors.push(e.message));
   await p.goto(process.env.UI_URL || 'http://127.0.0.1:8765/site/index.html');
   await p.waitForFunction(()=>window.__game);
@@ -151,10 +152,11 @@ for (const [device,width,height] of [['desktop',1440,900],['phone',390,844],['sm
   await p.locator('[data-act=pref][data-arg="labels:selected"]').click();
   check(await state(()=>window.__game.view.labelMode==='selected'&&JSON.parse(localStorage.getItem('mumblewood.ui.prefs.v1')).labels==='selected'),`${device}: the labels setting applies and is kept`);
   await p.evaluate(()=>{const g=window.__game;g.ui.prefs.labels='all';g.ui.applyPrefs();g.ui.profile.runs=[];g.ui.render(true);});
-  // the first-run guide: a pulse on the next step towards a staffed research desk, only on a first run
-  check(await state(()=>{const g=window.__game;g.world.decisions=[];g.ui.profile.runs=[];g.ui.profile.firstRunDone=false;g.world.buildings=g.world.buildings.filter(b=>b.def!=='desk');g.ui.open=false;g.ui.render(true);return document.querySelector('#sheet [data-act=tab][data-arg=build]').classList.contains('coach');}),`${device}: first run: the Build tab pulses`);
-  check(await state(()=>{const g=window.__game;g.ui.profile.firstRunDone=true;g.ui.render(true);return !document.querySelector('.coach');}),`${device}: no guide once it's done`);
-  check(await state(()=>{const g=window.__game;g.ui.profile.firstRunDone=false;g.ui.profile.runs=[{result:'lost',day:3,charters:0}];g.ui.render(true);const none=!document.querySelector('.coach');g.ui.profile.runs=[];g.ui.profile.firstRunDone=true;g.ui.render(true);return none;}),`${device}: no guide after a first run`);
+  // the guide: a welcome card on a first run, then the "Make camp" checklist lights up the next step
+  check(await state(()=>{const g=window.__game;g.world.decisions=[];g.ui.profile.runs=[];g.ui.profile.guide=undefined;g.ui.open=false;g.ui.render(true);return !!document.querySelector('#modal [data-act=guide-start]')&&g.ui.blocksSimulation;}),`${device}: first run: the welcome card shows and pauses`);
+  check(await state(()=>{const g=window.__game;g.ui.profile.guide={state:'on',seen:[]};window.__saved={charter:g.world.charter,offered:g.world.charterOffered,done:g.world.chartersDone};g.world.charter=null;g.world.charterOffered=false;g.world.chartersDone=[];g.world.buildings=g.world.buildings.filter(b=>b.def!=='desk');g.ui.open=false;g.ui.render(true);return document.querySelector('#sheet [data-act=tab][data-arg=build]').classList.contains('coach')&&document.querySelector('#hud .ch-name').innerText==='Make camp';}),`${device}: first run: the Build tab pulses and the checklist shows`);
+  check(await state(()=>{const g=window.__game;Object.assign(g.world,{charter:window.__saved.charter,charterOffered:window.__saved.offered,chartersDone:window.__saved.done});g.ui.profile.guide={state:'done',seen:[]};g.ui.render(true);return !document.querySelector('.coach')&&!document.querySelector('#guide-tip:not([hidden])');}),`${device}: no guide once it's done`);
+  check(await state(()=>{const g=window.__game;g.ui.profile.guide=undefined;g.ui.profile.runs=[{result:'lost',day:3,charters:0}];g.ui.render(true);const none=!document.querySelector('.coach')&&!document.querySelector('#modal [data-act=guide-start]');g.ui.profile.runs=[];g.ui.profile.guide={state:'off',seen:[]};g.ui.render(true);return none;}),`${device}: no guide after a first run`);
   // looking at the colony during a decision: one button hides the card, panels work, play stays paused, a bar brings it back
   await p.evaluate(()=>{const g=window.__game;g.world.decisions=[];g.ui.open=false;g.event('bard');});
   await p.locator('#modal .peek-btn').click();

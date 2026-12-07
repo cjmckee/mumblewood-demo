@@ -16,7 +16,7 @@ async function boot() {
   // a small profile kept in this browser: run history now, unlocks later
   // v2: runs from the old six-settler start aren't comparable, so the run history starts fresh
   const PROFILE_KEY = 'mumblewood.profile.v2';
-  type Profile = { runs: { id?: string; result: string; day: number; charters: number; at: string; name?: string }[]; unlocks: string[]; firstRunDone?: boolean };
+  type Profile = { runs: { id?: string; result: string; day: number; charters: number; at: string; name?: string }[]; unlocks: string[]; firstRunDone?: boolean; guide?: { state: 'new' | 'on' | 'off' | 'done'; seen: string[] } };
   let profile: Profile = { runs: [], unlocks: [] };
   try { const raw = localStorage.getItem(PROFILE_KEY); if (raw) profile = { ...profile, ...JSON.parse(raw) }; } catch { /* storage unavailable */ }
   const saveProfile = () => { try { localStorage.setItem(PROFILE_KEY, JSON.stringify(profile)); } catch { /* storage unavailable */ } };
