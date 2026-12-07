@@ -19,10 +19,10 @@ try {
       await page.evaluate(previewCharterCompletion, tier);
       const modal = page.locator('#modal'), card = page.locator('.charter-celebration');
       assert.equal(await card.count(), 1);
-      assert.match(await card.innerText(), tier === 1 ? /Cooked meals/ : /Better meals/);
-      assert.match(await card.innerText(), tier === 1 ? /75% of the shelter need/ : /50% of the shelter need/);
-      assert.match(await card.innerText(), tier === 1 ? /Health/ : /Variety/);
-      assert.equal(await card.locator('li').filter({ hasText: 'A cold drink' }).count(), tier === 1 ? 1 : 0);
+      // what a bigger town expects now: better homes (a shack costs more mood), and unmet wants cost more
+      assert.match(await card.innerText(), /Better homes/);
+      assert.match(await card.innerText(), tier === 1 ? /\(−1\)/ : /\(−2\)/);
+      assert.match(await card.innerText(), tier === 1 ? /−3 per unmet want \(previously −1\)/ : /−6 per unmet want \(previously −3\)/);
       assert.equal(await modal.getAttribute('role'), 'dialog');
       assert.equal(await modal.getAttribute('aria-labelledby'), 'dialog-title');
       assert.equal(await page.locator('#hud').evaluate(e => e.inert), true);
@@ -58,6 +58,9 @@ try {
       assert.deepEqual(await economy(), before, 'Continue only acknowledges completion');
       await page.locator('#modal [data-act=resolve]').first().click();
       assert.equal(await page.evaluate(() => window.__game.world.decisions[0].kind), 'perk');
+      await page.locator('#modal [data-act=resolve]').first().click();
+      // earned drafts: picking a charter brings a blueprint draft
+      assert.equal(await page.evaluate(() => window.__game.world.decisions[0]?.kind), 'blueprint');
       await page.locator('#modal [data-act=resolve]').first().click();
       assert.equal(await page.evaluate(() => window.__game.world.decisions.length), 0);
       await page.evaluate(() => window.__game.ui.render(true));
