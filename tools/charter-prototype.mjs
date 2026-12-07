@@ -11,7 +11,7 @@ export function previewCharterCompletion(tier = 1) {
   w.decisions = [
     { kind: 'charter-complete', charter: tier === 1 ? 'settled' : 'bread', tier, gold: tier === 1 ? 30 : 50, strainBefore: 20, strainAfter: 14 },
     { kind: 'charter', tier: tier + 1, options: tier === 1 ? ['bread', 'roof', 'hearty'] : ['hall', 'longtable'] },
-    { kind: 'perk', options: ['saintsDay', 'homesteaders'], why: 'charter' },
+    { kind: 'perk', options: ['saintsDay', 'hearthkeepers'], why: 'charter' },
   ];
   g.ui.render(true);
 }

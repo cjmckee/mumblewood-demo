@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 
 export function previewRecruits() {
   const g = window.__game;
-  g.setSpeed(0); g.ui.resumeOpen = false; g.world.named = true; g.world.gold = 10; g.world.res.banquet = 1;
+  g.setSpeed(0); g.ui.resumeOpen = false; g.world.named = true; g.world.gold = 10; g.world.res.pie = 1; // a stocked sweet meal supports Sweet tooth
   const wants = [['sweetTooth', 'homebody'], ['musicLover', 'tippler'], ['greenThumb', 'gourmand']];
   const traits = [['sunny', 'glutton'], ['diligent', 'picky'], ['stoic', 'drama']];
   const names = ['Prudence Kettle', 'Silas Ashby', 'Cuthbert Pottsworth'];
