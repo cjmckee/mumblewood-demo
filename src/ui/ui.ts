@@ -318,7 +318,7 @@ export class UI {
   /** the colonists tab: the roster, or everyone's work grid */
   private colonistView: 'list' | 'work' = 'list';
   private buildingFilter = 'all';
-  private buildMode = 'manage';
+  private buildMode = 'catalog';
   private catalogGroup = 'all';
   private destination: Destination | null = null;
   private peopleFilter: number[] | null = null;
@@ -513,7 +513,8 @@ export class UI {
       case 'review-jobs': this.panel('colonists'); break;
       case 'speed': this.speed = Number(arg); this.onSpeed(this.speed); break;
       case 'tab':
-        if (this.tab === arg && this.open && !this.detail && !this.destination && !this.peopleFilter) this.open = false; else { this.tab = arg as Tab; this.open = true; }
+        if (this.tab === arg && this.open && !this.detail && !this.destination && !this.peopleFilter) this.open = false;
+        else { if (arg === 'build' && (this.tab !== 'build' || !this.open)) this.buildMode = 'catalog'; this.tab = arg as Tab; this.open = true; } // the Build tab opens on Build new
         this.detail = null; this.destination = null; this.peopleFilter = null; this.view.selected = null; break;
       case 'close': this.open = false; this.detail = null; this.view.selected = null; break;
       case 'back': this.detail = null; this.view.selected = null; break;
@@ -1055,7 +1056,7 @@ export class UI {
   }
 
   private buildList(w: World) {
-    const mode = `<div class="segs two">${['manage','catalog'].map(m => `<button type="button" class="seg${this.buildMode === m ? ' on' : ''}" data-act="build-mode" data-arg="${m}" aria-pressed="${this.buildMode === m}">${m === 'manage' ? 'In colony' : 'Build new'}</button>`).join('')}</div>`;
+    const mode = `<div class="segs two">${['catalog','manage'].map(m => `<button type="button" class="seg${this.buildMode === m ? ' on' : ''}" data-act="build-mode" data-arg="${m}" aria-pressed="${this.buildMode === m}">${m === 'manage' ? 'In colony' : 'Build new'}</button>`).join('')}</div>`;
     if (this.buildMode === 'manage') {
       const buildings = w.buildings.filter(b => {
         const d = BUILDING_BY_ID[b.def];

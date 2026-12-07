@@ -47,7 +47,7 @@ for (const [device,width,height] of [['desktop',1440,900],['phone',390,844],['sm
     return document.querySelector('.sheet-body').innerText.includes('Recipes off');
   }),`${device}: recipes off is not mislabeled as missing ingredients`);
   check(await state(()=>{
-    const g=window.__game;g.ui.tab='build';g.ui.detail=null;g.ui.buildMode='catalog';g.ui.render(true);document.querySelector('.sheet-body').scrollTop=500;
+    const g=window.__game;g.ui.sheetScroll.clear();g.ui.tab='build';g.ui.detail=null;g.ui.buildMode='catalog';g.ui.render(true);document.querySelector('.sheet-body').scrollTop=500;
     document.querySelector('[data-act=tab][data-arg=colonists]').click();
     return document.querySelector('.sheet-body').scrollTop===0;
   }),`${device}: a different panel does not inherit Build scroll`);
