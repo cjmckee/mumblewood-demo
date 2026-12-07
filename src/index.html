@@ -839,6 +839,26 @@ h3.group { margin: 14px 0 6px; font-size: 11px; letter-spacing: .1em; text-trans
 .coach { position: relative; outline: 2px solid var(--accent); outline-offset: 2px; animation: coach 1.4s ease-in-out infinite; z-index: 1; }
 @keyframes coach { 0%, 100% { box-shadow: 0 0 0 0 rgba(232, 163, 61, .75); } 60% { box-shadow: 0 0 0 9px rgba(232, 163, 61, 0); } }
 @media (prefers-reduced-motion: reduce) { .coach { animation: none; box-shadow: 0 0 0 3px var(--accent); } }
+/* The guide: a lit target, one line beside it, and the "Make camp" checklist in the charter bar */
+.guided { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+#guide-tip { position: absolute; z-index: 40; width: min(300px, calc(100% - 16px)); background: var(--text); color: #1d1a12; border-radius: 12px; padding: 10px 12px; box-shadow: 0 8px 24px rgba(0,0,0,.45); }
+#guide-tip[hidden] { display: none; }
+#guide-tip::before { content: ''; position: absolute; top: -6px; left: var(--arrow, 50%); width: 12px; height: 12px; background: var(--text); transform: translateX(-50%) rotate(45deg); }
+#guide-tip.above::before { top: auto; bottom: -6px; }
+#guide-tip p { margin: 0; font-size: 14px; line-height: 1.4; font-weight: 600; }
+#guide-tip .gt-acts { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+#guide-tip .gt-acts .act { min-height: 32px; padding: 4px 14px; }
+#guide-tip .gt-acts .ghost { margin-left: auto; border: 0; background: none; color: #6b6450; font-size: 12px; min-height: 32px; padding: 4px 6px; }
+.guide-line { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(232,163,61,.14); border: 1px solid rgba(232,163,61,.45); color: var(--text); font-size: 14px; font-weight: 600; }
+.card-wrap.welcome .lede { color: var(--text); font-size: 15px; margin-top: 6px; }
+.card-wrap.welcome .opts { margin-top: 14px; }
+ol.camp { list-style: none; margin: 2px 0 4px; padding: 0; display: grid; gap: 4px; }
+ol.camp li { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
+ol.camp li.next { color: var(--text); font-weight: 700; }
+ol.camp li.done { color: var(--good); }
+ol.camp .cb { width: 16px; height: 16px; border-radius: 4px; border: 1.5px solid currentColor; display: inline-grid; place-items: center; flex: none; }
+ol.camp .cb .glyph { width: 12px; height: 12px; }
+.charter .text-link[data-act=guide-skip] { font-size: 12px; padding: 2px 0; min-height: 0; border: 0; background: none; color: var(--muted); text-decoration: underline; }
 /* Trade: one row per good, cheapest first; set quantities, then one Trade button does it all */
 .card-wrap.trade .thead { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
 .card-wrap.trade .goldnum { display: inline-flex; align-items: center; gap: 5px; font-size: 20px; font-weight: 800; color: #f0c75a; }
