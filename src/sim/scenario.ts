@@ -15,6 +15,8 @@ export interface Start {
   firstResearch: string[];
   /** the first charter is offered on the morning of this day; blueprint drafts start once it's picked */
   firstCharterDay: number;
+  /** the first recruit offer comes on this morning, a day after the first charter */
+  firstRecruitDay: number;
   /**
    * population intent, like RimWorld's storyteller: the colony each stage is sized for (charter tier 1, 2, 3; the
    * charters ask for 6, 10 and 12 colonists). Recruit offers come at the season's pace below it and stop at it until
@@ -170,6 +172,7 @@ export const START: Start = {
   unlocked: ['stockpile', 'leanto', 'woodcutter', 'forager', 'desk'],
   firstResearch: ['cookery', 'messhall', 'physick'],
   firstCharterDay: 2,
+  firstRecruitDay: 3,
   popTargets: [4, 6, 8],
   wants: { per: 2, met: 6, unmet: [1, 3, 6], on: true },
   draftEvery: 4,
@@ -212,7 +215,7 @@ export const START: Start = {
     hearth: {},
     homeFuel: { leanto: 0.7, cottage: 0.4 },
     harsh: 1.25,
-    recruitEvery: { spring: 1, summer: 2, autumn: 2, winter: 2 },
+    recruitEvery: { spring: 4, summer: 4, autumn: 4, winter: 4 },
     chill: { cold: 0.04, warm: 0.005 },
     prep: { from: 10, full: 3, share: 0.3, fuel: 0.6 },
     stricterFromYear: 0,

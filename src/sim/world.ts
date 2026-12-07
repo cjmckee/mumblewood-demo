@@ -3240,10 +3240,12 @@ function dawn(w: World) {
   // a charter can't stall on a missing blueprint: its route waits on one, and no draft is open
   else if (START.drafts.blocked > 0 && w.draftsFrom != null && w.charter && w.status === 'playing' && !w.decisions.some(x => x.kind === 'blueprint')
     && d - (w.lastDraftDay ?? w.draftsFrom) >= START.drafts.blocked && draftLinks(w).length) offerDraft(w);
+  // recruits: the first offer comes on START.firstRecruitDay, then one every few days (counted from the last offer) while
+  // the colony is under the stage's size
   const every = recruitInterval(w);
-  const due = START.seasons.recruitTaper && w.lastRecruitDay != null ? d - w.lastRecruitDay >= every : d % every === 0;
+  const due = d >= START.firstRecruitDay && (w.lastRecruitDay == null || d - w.lastRecruitDay >= every);
   if (every > 0 && due) {
-    if (START.seasons.recruitTaper) w.lastRecruitDay = d;
+    w.lastRecruitDay = d;
     const names = new Set(w.colonists.map(c => first(c)));
     const opts = [0, 1, 2].map(() => makeColonist(w, names));
     // now and then one of them is a skilled hand who wants paying
@@ -3540,6 +3542,8 @@ function checkCharter(w: World) {
   }
   if (v.value < v.target) return;
   w.chartersDone.push(c.id); w.charter = null;
+  // the next stage's newcomers are spread across it: its first recruit offer comes a full interval after this
+  w.lastRecruitDay = day(w);
   addLog(w, `Charter complete: ${c.name}! The Crown sends a stiffly worded note of approval.`, 'good');
   // the Crown's approval eases the frontier's wear: a share of current strain, so a colony deep in it climbs back further
   const strainBefore = w.strain;
