@@ -63,7 +63,7 @@ function activityText(w: World, c: Colonist) {
     case 'building': { const t = c.task; if (t?.kind === 'pave') return 'Laying a path'; const b = t && 'site' in t ? buildingByUid(w, t.site) : undefined; return b ? `Building the ${BUILDING_BY_ID[b.def].name.toLowerCase()}` : 'Building'; }
     case 'cleaning': return 'Cleaning the dining hall';
     case 'sick': { const at = buildingByUid(w, c.place); return `${c.illness?.name ?? 'Sick'} · ${at && BUILDING_BY_ID[at.def].patients ? 'at the clinic' : 'resting in bed'}`; }
-    case 'errand': { const e = w.errands.find(x => x.id === c.errand); return e ? `On a job: ${e.title.toLowerCase()}` : 'On a job'; }
+    case 'errand': { const e = w.errands.find(x => x.id === c.errand); return e ? `Errand: ${e.title.toLowerCase()}` : 'On an errand'; }
     case 'hauling': {
       const t = c.task; if (!t) return 'Hauling';
       const r = RESOURCES.find(x => x.id === (t as { res: ResourceId }).res)?.name.toLowerCase() ?? 'goods';
@@ -80,13 +80,12 @@ function moodClass(m: number, sulking: boolean) { return sulking ? 'sulk' : m < 
 const personLink = (c: Colonist, portrait = true) => `<button type="button" class="text-link" data-act="colonist" data-arg="${c.id}">${portrait ? avatar(c,'avatar-mini') : ''}${esc(c.name)} →</button>`;
 const moodDirection = (c: Colonist) => c.moodTarget > c.mood + 1 ? '↑' : c.moodTarget < c.mood - 1 ? '↓' : '↔';
 const meter = (value: number, label: string) => `<meter min="0" max="100" value="${Math.max(0,Math.min(100,value))}" aria-label="${esc(label)}">${Math.round(value)}%</meter>`;
-function selectHtml(action: string, label: string, value: string, options: string[][]) { return `<label class="select-label"><span class="sr-only">${label}</span><select data-act="${action}" aria-label="${label}">${options.map(([v,l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`; }
 function matchesPerson(c: Colonist, filter: string) { return filter === 'ill' ? !!c.illness : filter === 'hungry' ? c.hunger < 25 : filter === 'unhoused' ? c.bed == null : filter === 'sulking' ? c.sulking : filter === 'free' ? c.job == null : true; }
 const BREAK_LABEL: Record<string, string> = { sulk: '☁ Sulking', binge: '☁ Sulking after a binge', bender: '☁ On a bender', wander: '☁ Wandered off', brawl: '☁ After a brawl', smash: '☁ Smashed the workshop' };
 function personState(c: Colonist, hour: number) {
   return [c.illness ? `✚ ${c.illness.name}` : '', c.hunger < 25 ? '⚠ Hungry' : '', c.bed == null ? '⌂ No bed' : '',
     c.sulking ? BREAK_LABEL[c.breakKind ?? 'sulk'] ?? '☁ Sulking' : '',
-    !c.sulking && c.mood < BREAKING ? '⚡ Close to breaking' : '', (c.inspiredUntil ?? -1) > hour ? '★ Inspired' : '',
+    !c.sulking && c.mood < BREAKING ? '⚡ Near breaking' : '', (c.inspiredUntil ?? -1) > hour ? '★ Inspired' : '',
   ].filter(Boolean).join(' · ');
 }
 function buildingGroup(id: string) { const d = BUILDING_BY_ID[id]; return d.storage ? 'storage' : d.beds || d.seats || d.decor || d.patients || ['hearth','tavern','stage','bathhouse'].includes(id) ? 'comfort' : d.job === 'cooking' || d.job === 'brewing' || d.job === 'foraging' || d.job === 'fishing' ? 'food' : 'work'; }
@@ -105,7 +104,8 @@ function logText(w: World, text: string) {
   return html;
 }
 
-type Tab = 'colonists' | 'build' | 'ledger' | 'issues' | 'log' | 'menu';
+type Tab = 'colonists' | 'build' | 'buildings' | 'research' | 'ledger' | 'log' | 'menu';
+const TABS: Tab[] = ['colonists', 'build', 'buildings', 'research', 'ledger', 'log', 'menu'];
 type Detail = { kind: 'colonist' | 'building'; id: number } | null;
 type GuideState = { state: 'new' | 'on' | 'off' | 'done'; seen: string[]; seed?: number };
 /** every line the guide shows, in one place for review: short, plain words, no semicolons */
@@ -121,6 +121,7 @@ export const GUIDE_TEXT = {
   mood: 'Happy settlers work well. Unhappy ones stop working, and very unhappy ones leave.',
   work: 'Settlers choose their own jobs. 1 comes first. Tap a number to change it.',
   research: 'Research adds new buildings. Pick one.',
+  play: 'Press play to let them build it.',
   study: 'Choose who studies at the desk.',
   ready: 'Camp is ready. The first charter comes tomorrow morning.',
   blueprint: 'Pick a new building for your town. Working on a charter earns you more.',
@@ -144,7 +145,7 @@ const skillBar = (c: Colonist, k: JobKind) => `<div class="rc-skill${k === c.lik
 function recruitWant(w: World, id: WantId) {
   const d = WANT_BY_ID[id], ok = wantSupported(w, id);
   const later = START.wants.unmet[START.wants.unmet.length - 1];
-  const note = `${ok ? 'Colony can support this' : `Needs ${wantGap(w, id)}`} · +${START.wants.met} mood when met; −${wantPenalty(w)} if unmet${wantPenalty(w) < later ? ` (up to −${later} later)` : ''}.`;
+  const note = `${ok ? 'Can be met here' : `Needs ${wantGap(w, id)}`} · mood +${START.wants.met} if met, −${wantPenalty(w)} if not${wantPenalty(w) < later ? ` (later −${later})` : ''}`;
   return helpChip(`rc-want ${ok ? 'ok' : 'no'}`, `${ok ? '✓' : '✗'} ${d.name}`, 'Personal want', d.name, d.desc, note);
 }
 const traitChip = (t: string) => helpChip(`rc-trait ${traitTone(t)}`, TRAIT_BY_ID[t].name, 'Trait', TRAIT_BY_ID[t].name, TRAIT_BY_ID[t].desc);
@@ -170,13 +171,13 @@ function reachText(w: World, r: Recipe, forDraft: boolean) {
   if (x.state === 'ready') return forDraft ? 'ready' : '';
   if (x.state === 'never') return `no ${inputName(x.input!)} on this map`;
   const b = BUILDING_BY_ID[x.via!].name.toLowerCase();
-  return forDraft ? `needs ${/^[aeiou]/.test(b) ? 'an' : 'a'} ${b}` : `nothing here makes ${inputName(x.input!)} yet: needs ${/^[aeiou]/.test(b) ? 'an' : 'a'} ${b}`;
+  return `needs ${/^[aeiou]/.test(b) ? 'an' : 'a'} ${b}`;
 }
 /** filled stars in the accent colour, missing ones dimmed, so ★★ reads as two of three */
 const starHtml = (n: Stars) => `<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<s>${'★'.repeat(3 - n)}</s></span>`;
 
 /** the panel's tabs: a glyph over a short name; counts sit on the glyph */
-const TAB_NAME: Record<Tab, string> = { colonists: 'Colonists', build: 'Build', ledger: 'Ledger', issues: 'Issues', log: 'Log', menu: 'Menu' };
+const TAB_NAME: Record<Tab, string> = { colonists: 'Settlers', build: 'Build', buildings: 'Buildings', research: 'Research', ledger: 'Stores', log: 'Log', menu: 'Menu' };
 /** small stroke glyphs for the charter chips, route tiles and tabs */
 const svg = (d: string, w = 2) => `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const PERSON_GLYPH = svg('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>');
@@ -191,7 +192,8 @@ const TAB_GLYPH: Record<Tab, string> = {
   colonists: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.4 2.7-5.6 6-5.6s6 2.2 6 5.6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 13.8c1.8.7 3 2.4 3 5.2"/>'),
   build: svg('<path d="M14 4l6 6M11 7l6 6M13 11l-9 9"/>'),
   ledger: svg('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/>'),
-  issues: svg('<path d="M12 3 22 20H2z"/><path d="M12 10v4M12 17h.01"/>'),
+  buildings: svg('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>'),
+  research: svg('<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>'),
   log: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
   menu: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.3-.3-2.3z"/>'),
 };
@@ -203,8 +205,6 @@ const SPOIL_GLYPH = svg('<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2
 const FRESH_GLYPH = svg('<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>');
 const EYE_GLYPH = svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
 const STAFF_GLYPH = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>', 3);
-const SWAP_GLYPH = svg('<path d="M4 8h14l-3-3M20 16H6l3 3"/>', 2.6);
-const MORE_GLYPH = svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', 2.4);
 const CLOCK_GLYPH = svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>');
 const STRAIN_GLYPH = svg('<path d="M3 18 9 9l4 5 3-4 5 8z"/>');
 const CHEVRON_UP = svg('<path d="M6 15l6-6 6 6"/>', 2.6);
@@ -307,18 +307,15 @@ export class UI {
   /** the recipe input whose options are open under its row, as "building:recipe:input" */
   private optsOpen: string | null = null;
   /** Issues: rows opened to show their evidence and other fixes; every row shown, not the first five; the last order */
-  private openIssues = new Set<string>();
   private allIssues = false;
   private issueOrder: string[] = [];
   private issueSig = '';
   private peekKey = '';
   /** the HUD shows every good, not the grouped totals */
   allGoods = false;
-  private colonistSort = 'mood';
   /** the colonists tab: the roster, or everyone's work grid */
   private colonistView: 'list' | 'work' = 'list';
   private buildingFilter = 'all';
-  private buildMode = 'catalog';
   private catalogGroup = 'all';
   private destination: Destination | null = null;
   private peopleFilter: number[] | null = null;
@@ -393,11 +390,41 @@ export class UI {
   }
 
   private navigate(d: Destination) {
-    this.panel(d.kind === 'people' || d.kind === 'food' ? 'colonists' : 'build');
+    this.panel(d.kind === 'people' ? 'colonists' : d.kind === 'food' ? 'ledger' : d.kind === 'research' ? 'research' : d.kind === 'catalog' ? 'build' : 'buildings');
     if (d.kind === 'building') this.picked({ kind: 'building', id: d.id });
     else if (d.kind === 'food') this.anchor = 'food-rules';
-    else this.destination = d;
+    else if (d.kind !== 'research') this.destination = d;
   }
+
+  /** the alerts on the map: two or three words each, with the faces of who it's about; tap goes to the fix */
+  private renderAlerts(w: World, force: boolean) {
+    let el = this.root.querySelector<HTMLElement>('#alerts');
+    if (!el) { el = document.createElement('div'); el.id = 'alerts'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Alerts'); this.root.querySelector('#sheet')!.before(el); }
+    const all = this.started(w) ? this.rankedIssues(w).filter(c => c.id !== 'slack') : [];
+    const max = this.allIssues ? all.length : 4;
+    const pill = (c: Ranked) => {
+      const ppl = c.personIds.map(id => colonistById(w, id)).filter((p): p is Colonist => !!p);
+      const fix = c.fixes[0] ? fixDestination(w, c.fixes[0]).label : c.id === 'stretched' ? 'Laborers' : ppl.length ? 'See who' : 'Stores';
+      const title = c.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase());
+      return `<button type="button" class="alert ${c.level}" data-act="alert" data-arg="${c.id}" aria-label="${esc(`${title}. ${fix}`)}">
+        <span class="al">${alertLabel(c)}</span>${ppl.length ? `<span class="faces">${ppl.slice(0, 3).map(p => avatar(p, 'avatar-mini')).join('')}${ppl.length > 3 ? `<em>+${ppl.length - 3}</em>` : ''}</span>` : ''}
+        <span class="atip" aria-hidden="true"><b>${esc(title)}</b><span>${esc(c.evidence)}</span>${concernFacts(w, c) ? `<span class="ifacts">${concernFacts(w, c)}</span>` : ''}<i>${esc(fix)} →</i></span></button>`;
+    };
+    const html = all.slice(0, max).map(pill).join('')
+      + (all.length > 4 ? `<button type="button" class="alert more" data-act="issues-all" aria-expanded="${this.allIssues}">${this.allIssues ? 'Fewer' : `+${all.length - max} more`}</button>` : '');
+    if (force || html !== this.lastAlerts) {
+      replaceMarkup(el, html); this.lastAlerts = html;
+      const ids = new Set(all.map(c => c.id));
+      for (const b of el.querySelectorAll<HTMLElement>('.alert[data-act=alert]')) if (!this.alertIds.has(b.dataset.arg!)) b.classList.add('enter');
+      this.alertIds = ids;
+    }
+    el.hidden = !all.length;
+  }
+  private lastAlerts = '';
+  private flash: number | null = null;
+  private alertIds = new Set<string>();
+  /** alerts wait until the camp is up and the first settlers have settled in */
+  private started(w: World) { return !this.naming(w) && !alive(w).some(c => c.settling); }
 
   /** the player's concerns in a steady order: re-sorted only when one appears, goes or changes colour */
   rankedIssues(w: World): Ranked[] {
@@ -407,63 +434,17 @@ export class UI {
     return this.issueOrder.map(id => r.find(c => c.id === id)).filter((c): c is Ranked => !!c);
   }
 
-  /** a fix as a button: the building it's about, a corner mark for what to do, and one word */
-  fixButtonFor(w: World, c: Ranked) { return this.fixButton(w, c, 0); }
-  private fixButton(w: World, c: Ranked, i: number) {
-    const f = c.fixes[i];
-    let ico = '', how: 'staff' | 'build' | 'study' | 'draft' | 'swap' | 'open' = 'open', act = 'fix', arg = `${c.id}:${i}`, label = '';
-    if (!f) {
-      if (c.id === 'leaving') { ico = PERSON_GLYPH; act = 'issue-people'; arg = c.id; label = 'See who'; }
-      else if (c.id === 'stretched' || c.id === 'slack') { ico = TAB_GLYPH.ledger; act = 'ledger-laborers'; arg = ''; label = 'Laborers in the ledger'; }
-      else { ico = TAB_GLYPH.ledger; act = 'tab'; arg = 'ledger'; label = 'Open the ledger'; }
-    } else {
-      label = fixDestination(w, f).label;
-      if ('build' in f) { how = 'build'; ico = icon(f.build); }
-      else if ('staff' in f) { how = 'staff'; ico = icon(defsOf(f.staff)[0]); }
-      else if ('draft' in f) { how = 'draft'; ico = icon(f.draft); }
-      else if ('research' in f) { how = 'study'; ico = icon(RESEARCH_BY_ID[f.research]?.unlocks[0] ?? 'desk'); }
-      else if ('reassign' in f) { how = 'swap'; ico = SWAP_GLYPH; }
-      else if ('relaxFoodRules' in f) { ico = icon('meal'); }
-      else ico = PERSON_GLYPH;
-    }
-    const verb = { staff: 'Staff', build: 'Build', study: 'Study', draft: 'Draft', swap: 'Swap', open: 'Open' }[how];
-    const mark = how === 'open' ? '' : `<i class="rb ${how}">${how === 'staff' ? STAFF_GLYPH : how === 'swap' ? SWAP_GLYPH : ROUTE_GLYPH[how]}</i>`;
-    return `<button type="button" class="fixbtn" data-act="${act}" data-arg="${arg}" title="${esc(label)}" aria-label="${esc(label)}"><span class="ftile">${ico}${mark}</span>${verb}</button>`;
-  }
 
-  private issueRow(w: World, c: Ranked) {
-    const open = this.openIssues.has(c.id);
-    const title = c.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase());
-    const ppl = c.personIds.map(id => colonistById(w, id)).filter((p): p is Colonist => !!p);
-    const people = ppl.length ? `<button type="button" class="ipeople" data-act="issue-people" data-arg="${c.id}" aria-label="${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}" title="${esc(ppl.map(p => p.name).join(', '))}">${ppl.slice(0, 3).map(p => avatar(p, 'avatar-mini')).join('')}${ppl.length > 3 ? `<em>+${ppl.length - 3}</em>` : ''}</button>` : '';
-    return `<article class="issue ${c.level}">
-      <div class="irow"><span class="idot" role="img" aria-label="${c.level === 'red' ? 'Urgent' : 'Worth fixing'}"></span>
-        <span class="imain"><button type="button" class="ititle" data-act="issue-toggle" data-arg="${c.id}" aria-expanded="${open}">${esc(title)}</button><span class="ifacts">${concernFacts(w, c)}${people}</span></span>
-        ${this.fixButton(w, c, 0)}${c.fixes.length > 1 ? `<button type="button" class="imore" data-act="issue-toggle" data-arg="${c.id}" aria-expanded="${open}" aria-label="More fixes">${MORE_GLYPH}</button>` : ''}</div>
-      ${open ? `<div class="iexp"><p>${esc(c.evidence)}</p>${c.fixes.length > 1 ? `<div class="ifixes">${c.fixes.slice(1).map((_, i) => this.fixButton(w, c, i + 1)).join('')}</div>` : ''}</div>` : ''}
-    </article>`;
-  }
-
-  private issueList(w: World) {
-    const all = this.rankedIssues(w);
-    if (!all.length) return '<p class="empty">✓ No concerns</p>';
-    // the first five, and every red one; the rest fold into a "more" row
-    const shown = this.allIssues ? all : all.filter((c, i) => c.level === 'red' || i < 5);
-    const hidden = all.length - shown.length;
-    return `<div class="issues">${shown.map(c => this.issueRow(w, c)).join('')}
-      ${hidden ? `<button type="button" class="issues-more" data-act="issues-all"><span class="idot"></span>+${hidden} more</button>` : this.allIssues && all.length > 5 ? `<button type="button" class="issues-more" data-act="issues-all">Show fewer</button>` : ''}</div>`;
-  }
 
   private destinationList(w: World) {
     const d = this.destination;
     if (!d) return '';
-    if (d.kind === 'workplaces') return `<button type="button" class="ghost" data-act="tab" data-arg="build">← Buildings</button><h3>${esc(d.label)}</h3><div class="rows">${w.buildings.filter(b => d.defs.includes(b.def)).map((b, i, all) => { const same = all.filter(x => x.def === b.def); const n = same.length > 1 ? ` ${same.indexOf(b) + 1}` : ''; const crew = workersAt(w, b.uid);
+    if (d.kind === 'workplaces') return `<button type="button" class="ghost" data-act="tab" data-arg="buildings">← Buildings</button><h3>${esc(d.label)}</h3><div class="rows">${w.buildings.filter(b => d.defs.includes(b.def)).map((b, i, all) => { const same = all.filter(x => x.def === b.def); const n = same.length > 1 ? ` ${same.indexOf(b) + 1}` : ''; const crew = workersAt(w, b.uid);
         return `<button type="button" class="row compact" data-act="building" data-arg="${b.uid}"><span class="who"><b>${icon(b.def)} ${esc(BUILDING_BY_ID[b.def].name)}${n}</b><small>${buildingStatus(w, b).warning ? '⚠ ' : ''}${esc(buildingStatus(w, b).label)}</small></span><span class="crew">${crew.map(c => avatar(c, 'avatar-mini')).join('')}→</span></button>`; }).join('') || `<p class="empty">No buildings here yet.</p><button type="button" class="ghost" data-act="catalog-help" data-arg="${d.defs[0]}">Find blueprint →</button>`}</div>`;
-    if (d.kind === 'research') return this.researchView(w);
     if (d.kind === 'catalog') {
       const def = BUILDING_BY_ID[d.def];
       const available = w.owned.includes(d.def);
-      return `<button type="button" class="ghost" data-act="tab" data-arg="build">← Buildings</button><h2>${icon(d.def)} ${esc(def.name)}</h2><p>${esc(def.blurb)}</p><p>${costHtml(def.cost,w)}</p>${available ? `<button type="button" class="act" data-act="build" data-arg="${d.def}">Place</button>` : `<p class="warnline">Blueprint needed · watch drafts and caravans.</p>`}`;
+      return `<button type="button" class="ghost" data-act="tab" data-arg="build">← Build</button><h2>${icon(d.def)} ${esc(def.name)}</h2><p>${esc(def.blurb)}</p><p>${costHtml(def.cost,w)}</p>${available ? `<button type="button" class="act" data-act="build" data-arg="${d.def}">Place</button>` : `<p class="warnline">Needs a blueprint.</p>`}`;
     }
     return '';
   }
@@ -474,14 +455,14 @@ export class UI {
     this.detail = { kind: p.kind, id: p.id };
     const subject = p.kind === 'building' ? buildingByUid(this.getWorld(), p.id) : colonistById(this.getWorld(), p.id);
     if (subject) { const at = p.kind === 'building' ? centerOf(subject as Building) : subject; this.view.focus(at.x, at.y); }
-    this.tab = p.kind === 'building' ? 'build' : 'colonists';
+    this.tab = p.kind === 'building' ? 'buildings' : 'colonists';
     this.open = true;
     this.render(true);
   }
 
   toast(text: string) {
     const t = this.root.querySelector('#toast') as HTMLElement;
-    t.textContent = text; t.hidden = false;
+    t.textContent = text; t.hidden = false; t.classList.remove('enter'); void t.offsetWidth; t.classList.add('enter');
     clearTimeout((t as any)._h); (t as any)._h = setTimeout(() => (t.hidden = true), 2600);
   }
 
@@ -496,25 +477,23 @@ export class UI {
         try { localStorage.setItem(CHARTER_DISPLAY_KEY, String(this.charterCollapsed)); } catch { /* Keep the session preference. */ }
         break;
       case 'help': this.help = arg; break;
-      case 'guide-start': this.guideSet('on'); break;
+      case 'guide-start': this.guideSet('on'); this.speed = 0; this.onSpeed(0); break; // the tour runs paused; the player presses play when there's building to do
       case 'guide-skip': this.guideSet('off'); break;
       case 'guide-next': this.guideSee(arg); break;
       case 'guide-replay': this.guideSet('new', true); this.open = false; this.detail = null; break;
       case 'help-close': this.help = null; break;
       case 'colonist-filter': this.colonistFilter = arg; break;
-      case 'colonist-sort': this.colonistSort = arg; break;
       case 'colonist-view': this.colonistView = arg === 'work' ? 'work' : 'list'; break;
       case 'prio': { const [cid, k] = arg.split(':'); const c = colonistById(this.getWorld(), Number(cid)); if (c) { const cur = prioOf(this.getWorld(), c, k as WorkKind); this.send({ type: 'prio', colonist: c.id, work: k as WorkKind, level: cur === 0 ? 1 : cur === 4 ? 0 : cur + 1 }); if (this.guideActive(this.getWorld())) this.guideSee('work'); } break; }
       case 'settle': this.send({ type: 'settle', colonist: Number(arg) }); break;
       case 'building-filter': this.buildingFilter = arg; break;
-      case 'build-mode': this.buildMode = arg; this.destination = null; break;
       case 'catalog-group': this.catalogGroup = arg; break;
       case 'jobs': this.anchor = 'person-jobs'; break;
       case 'review-jobs': this.panel('colonists'); break;
       case 'speed': this.speed = Number(arg); this.onSpeed(this.speed); break;
       case 'tab':
         if (this.tab === arg && this.open && !this.detail && !this.destination && !this.peopleFilter) this.open = false;
-        else { if (arg === 'build' && (this.tab !== 'build' || !this.open)) this.buildMode = 'catalog'; this.tab = arg as Tab; this.open = true; } // the Build tab opens on Build new
+        else { this.tab = arg as Tab; this.open = true; }
         this.detail = null; this.destination = null; this.peopleFilter = null; this.view.selected = null; break;
       case 'close': this.open = false; this.detail = null; this.view.selected = null; break;
       case 'back': this.detail = null; this.view.selected = null; break;
@@ -523,7 +502,7 @@ export class UI {
       case 'fix': { const [id, index] = arg.split(':'); const fix = rankForPlayer(w).find(c => c.id === id)?.fixes[Number(index)]; if (fix) this.navigate(fixDestination(w, fix)); break; }
       case 'issue-people': { const people = rankForPlayer(w).find(c => c.id === arg)?.personIds ?? []; this.panel('colonists'); this.peopleFilter = people; break; }
       case 'workplaces': { const defs = arg.split(','); this.navigate({ kind: 'workplaces', defs, label: defs.length === 1 ? BUILDING_BY_ID[defs[0]]?.name ?? 'Workplaces' : 'Workplaces' }); break; }
-      case 'construction': this.panel('build'); this.buildMode = 'manage'; this.buildingFilter = 'sites'; break;
+      case 'construction': this.panel('buildings'); this.buildingFilter = 'sites'; break;
       case 'catalog-help': this.navigate(buildingDestination(w, arg)); break;
       case 'source': {
         const defs = producers(arg as InputKey), existing = w.buildings.filter(b => defs.includes(b.def));
@@ -537,10 +516,18 @@ export class UI {
       case 'name-roll': this.nameInit = nameFrom((Math.random() * 2 ** 32) >>> 0); this.nameDraft = null; this.lastModal = ''; break;
       case 'name-ok': this.send({ type: 'name', name: this.nameDraft ?? this.nameInit }); this.nameDraft = null; this.nameInit = ''; this.lastModal = ''; break;
       case 'all-goods': this.allGoods = !this.allGoods; break;
-      case 'issue-toggle': if (this.openIssues.has(arg)) this.openIssues.delete(arg); else this.openIssues.add(arg); break;
       case 'issues-all': this.allIssues = !this.allIssues; break;
-      case 'ledger-laborers': this.panel('ledger'); this.anchor = 'ledger-laborers'; break;
-      case 'research-open': this.navigate({ kind: 'research', label: 'Research' }); this.researchPick = null; break;
+      case 'ledger-laborers': this.panel('colonists'); this.colonistView = 'work'; this.anchor = 'laborers'; break;
+      case 'research-open': this.panel('research'); this.researchPick = null; break;
+      case 'alert': {
+        // an alert goes where it can be fixed: its first fix, or the people it's about
+        const c = rankForPlayer(w).find(x => x.id === arg); if (!c) break;
+        if (c.fixes[0]) this.navigate(fixDestination(w, c.fixes[0]));
+        else if (c.id === 'stretched' || c.id === 'slack') { this.panel('colonists'); this.colonistView = 'work'; this.anchor = 'laborers'; }
+        else if (c.personIds.length) { this.panel('colonists'); this.peopleFilter = c.personIds; }
+        else this.panel('ledger');
+        break;
+      }
       case 'research-pick': this.researchPick = this.researchPick === arg ? null : arg; break;
       case 'study': { const err = this.send({ type: 'study', id: arg }); if (err) this.toast(err); this.lastModal = ''; break; }
       case 'peek': this.peeking = true; this.lastModal = ''; break;
@@ -556,13 +543,13 @@ export class UI {
         const err = this.send({ type: 'place', def: pl.def, x: pl.x, y: pl.y, rot: pl.rot ?? 0 });
         if (err) { this.toast(err); break; }
         this.view.placing = null;
-        this.toast(laborers(w).length ? 'Construction queued.' : 'Construction queued · no free laborers.');
+        this.toast(laborers(w).length ? 'Placed. Laborers will build it.' : 'Placed · no laborers free');
         break;
       }
       case 'place-cancel': this.view.placing = null; break;
       case 'place-rotate': this.rotatePlacing(); break;
       case 'paths': this.view.pathMode = true; this.view.placing = null; this.open = false; this.detail = null; break;
-      case 'paths-done': this.view.pathMode = false; this.open = true; this.tab = 'build'; break;
+      case 'paths-done': this.view.pathMode = false; this.open = true; this.tab = 'build'; this.detail = null; break;
       case 'release-stash': {
         // a second tap confirms: the larder goes back to storage
         const uid = Number(arg);
@@ -570,7 +557,7 @@ export class UI {
         this.releaseArm = null; const err = this.send({ type: 'releaseStash', building: uid }); if (err) this.toast(err); else this.toast('The larder is back in storage.'); break;
       }
       case 'cancel-site': { const err = this.send({ type: 'cancel', building: Number(arg) }); if (err) this.toast(err); this.detail = null; this.view.selected = null; break; }
-      case 'assign': { const [cid, bid] = arg.split(':').map(x => (x === 'none' ? null : Number(x))); const err = this.send({ type: 'assign', colonist: cid!, building: bid }); if (err) this.toast(err); break; }
+      case 'assign': { const [cid, bid] = arg.split(':').map(x => (x === 'none' ? null : Number(x))); const err = this.send({ type: 'assign', colonist: cid!, building: bid }); if (err) this.toast(err); else if (bid != null) this.flash = cid; break; }
       case 'store-preset': { const [bid, m] = arg.split(':'); this.send({ type: 'storageFilter', building: Number(bid), allow: m === 'food' ? FOODS : m === 'goods' ? GOODS : null }); break; }
       case 'recipe-priority': { const [building,recipe,delta]=arg.split(':').map(Number);this.send({type:'recipePriority',building,recipe,delta:delta as -1|1});break; }
       case 'recipe-options': { this.optsOpen = this.optsOpen === arg ? null : arg; this.lastSheet = ''; break; }
@@ -588,7 +575,7 @@ export class UI {
         this.send({ type: 'storageFilter', building: b.uid, allow: next }); break;
       }
       case 'food': { const f = arg as ResourceId; this.send({ type: 'foodRule', food: f, allowed: w.forbidden.includes(f) }); break; }
-      case 'auto': this.send({ type: 'autoAssign' }); this.toast('Everyone\u2019s work is back to what suits them.'); break;
+      case 'auto': this.send({ type: 'autoAssign' }); this.toast('Work reset.'); break;
       case 'resolve': this.send({ type: 'resolve', option: Number(arg) }); this.lastModal = ''; break;
       case 'reroll': { const err = this.send({ type: 'reroll' }); if (err) this.toast(err); this.lastModal = ''; break; }
       case 'trade-buy': { const [r, n] = arg.split(':'); const err = this.send({ type: 'buy', res: r as ResourceId, n: Number(n) }); if (err) this.toast(err); this.lastModal = ''; break; }
@@ -605,8 +592,8 @@ export class UI {
         this.order = { key: o.key, buy: {}, sell: {}, bps: [] };
         if (errs.length) this.toast(errs[0]); this.lastModal = ''; break; }
       case 'trade-sell': { const [r, n] = arg.split(':'); const err = this.send({ type: 'sell', res: r as ResourceId, n: Number(n) }); if (err) this.toast(err); this.lastModal = ''; break; }
-      case 'trade-bp': { const err = this.send({ type: 'buyBlueprint', id: arg }); this.toast(err ?? `${BUILDING_BY_ID[arg].name} added to what you can build.`); this.lastModal = ''; break; }
-      case 'caravan-visit': { const err = this.send({ type: 'visitCaravan' }); this.toast(err ?? 'Pick someone to walk over to the caravan.'); break; }
+      case 'trade-bp': { const err = this.send({ type: 'buyBlueprint', id: arg }); this.toast(err ?? `${BUILDING_BY_ID[arg].name} unlocked.`); this.lastModal = ''; break; }
+      case 'caravan-visit': { const err = this.send({ type: 'visitCaravan' }); this.toast(err ?? 'Pick who goes.'); break; }
       case 'restart':
         // from the end screen it's immediate; with a run in progress it asks first
         if (w.status === 'playing' && !this.confirmNew) { this.confirmNew = true; this.lastModal = ''; this.lastSheet = ''; break; }
@@ -614,7 +601,7 @@ export class UI {
       case 'restart-cancel': this.confirmNew = false; this.lastModal = ''; this.lastSheet = ''; break;
       case 'resume': this.confirmNew = false; this.onResume(); break;
       case 'desk': this.navigate(buildingDestination(w, 'desk', true)); break;
-      case 'feast': { const err = this.send({ type: 'callFeast' }); this.toast(err ?? 'The feast is called. Everyone sits down at dusk.'); break; }
+      case 'feast': { const err = this.send({ type: 'callFeast' }); this.toast(err ?? 'Feast at dusk.'); break; }
       case 'errand-open': this.picking = Number(arg); break;
       case 'errand-close': this.picking = null; break;
       case 'errand-send': { const [eid, cid] = arg.split(':').map(Number); const d0 = w.decisions[0];
@@ -634,6 +621,7 @@ export class UI {
     this.root.classList.toggle('panel-open', this.open);
     this.renderHud(w, force);
     this.renderSheet(w, force);
+    this.renderAlerts(w, force);
     this.renderModal(w, force);
     this.renderPlaceBar(w);
     (this.root.querySelector('#sheet') as HTMLElement).hidden = !!this.view.placing || this.view.pathMode;
@@ -688,12 +676,11 @@ export class UI {
     const person = this.detail?.kind === 'colonist';
     if (open('desk')) {
       if (this.view.placing?.def === 'desk') return { sel: '#placebar', text: GUIDE_TEXT.place };
-      return { sel: !this.open || this.tab !== 'build' || this.detail || this.destination ? '#sheet [data-act=tab][data-arg=build]'
-        : this.buildMode !== 'catalog' ? '[data-act=build-mode][data-arg=catalog]' : '#sheet [data-act=build][data-arg=desk]' };
+      return { sel: !this.open || this.tab !== 'build' || this.detail || this.destination ? '#sheet [data-act=tab][data-arg=build]' : '#sheet [data-act=build][data-arg=desk]' };
     }
     if (!seen.includes('mood')) {
       if (person) return seen.includes('wants') || !this.root.querySelector('#sheet .wants')
-        ? { sel: '#sheet .ledger', text: GUIDE_TEXT.mood, next: 'mood' } : { sel: '#sheet .wants', text: GUIDE_TEXT.wants, next: 'wants' };
+        ? { sel: '#sheet .thoughts', text: GUIDE_TEXT.mood, next: 'mood' } : { sel: '#sheet .wants', text: GUIDE_TEXT.wants, next: 'wants' };
       return { sel: colonists || '#sheet [data-act=colonist]' };
     }
     if (!seen.includes('work')) {
@@ -703,9 +690,10 @@ export class UI {
     }
     if (open('research')) {
       const desk = w.buildings.find(b => b.def === 'desk' && b.built);
-      if (!desk || !w.research?.current) return null;
+      // the desk needs building: the tour is paused, so point at play
+      if (!desk || !w.research?.current) return this.speed === 0 && !desk ? { sel: '#hud [data-act=speed][data-arg="1"]', text: GUIDE_TEXT.play } : null;
       if (this.detail?.kind === 'building' && this.detail.id === desk.uid) return { sel: `#sheet [data-act=assign][data-arg$=":${desk.uid}"]`, text: GUIDE_TEXT.study };
-      return { sel: this.destination?.kind === 'research' ? '.rcur [data-act=desk]' : '#hud [data-act=research-open]' };
+      return { sel: this.open && this.tab === 'research' && !this.detail ? '.rcur [data-act=desk]' : '#sheet [data-act=tab][data-arg=research]' };
     }
     if (items) return null;
     if (w.charter && !seen.includes('charter')) return { sel: '#hud .status .meter', text: GUIDE_TEXT.charter, next: 'charter' };
@@ -720,7 +708,6 @@ export class UI {
     const step = this.guideStep(w);
     if (!step || step.modal) { if (tip) tip.hidden = true; return; }
     let el = this.root.querySelector<HTMLElement>(step.sel);
-    if (step.sel.includes('research-open') && (!el || !el.offsetParent)) el = this.root.querySelector<HTMLElement>('[data-act=charter-toggle]');
     if (!el || !el.offsetParent) { if (tip) tip.hidden = true; return; }
     if (!step.text) el.classList.add('coach');
     // an instant scroll: the panels redraw often, and a smooth one gets cut short
@@ -769,14 +756,9 @@ export class UI {
     // with earned drafts the bar shows the parts' average, the progress the drafts follow (START.drafts)
     const steps = draftSteps(w), pct = steps ? steps.ratio : prog?.ratio ?? 0;
     const camp = this.guideActive(w) || this.guideWelcome(w) ? this.campItems(w) : null, campDone = camp?.filter(i => i.done).length ?? 0, campNext = camp?.find(i => !i.done);
-    const title = prog?.charter.name ?? (w.status === 'won' ? 'Town charter granted' : camp ? (campNext ? 'Make camp' : 'Camp is ready') : w.research && !w.charterOffered ? 'The Crown is watching' : 'Awaiting a charter');
-    const issueCount = this.rankedIssues(w).length;
+    const title = prog?.charter.name ?? (w.status === 'won' ? 'Town charter granted' : camp ? (campNext ? 'Make camp' : 'Camp is ready') : 'No charter yet');
     const sc = START;
     const pips = Array.from({ length: sc.collapse.lost }, (_, i) => `<i class="pip${i < lost(w) ? ' on' : ''}"></i>`).join('');
-    const r = w.research, cur = r?.current ? RESEARCH_BY_ID[r.current] : undefined;
-    const studying = cur ? (Object.keys(researchStillNeeds(w)).length ? 'waiting on goods' : desks(w).some(b => workersAt(w, b.uid).length) ? `${Math.floor((r!.progress / cur.hours) * 100)}%` : 'nobody at the desk') : '';
-    const researchChip = !r ? '' : cur ? `<button type="button" class="chip research" data-act="research-open"><span>${icon('desk')}${icon(RESEARCH_ICON[cur.id] ?? 'desk')}<b>${esc(cur.name)}</b> · ${esc(studying)}</span>${meter((r!.progress / cur.hours) * 100,'Research progress')}</button>`
-      : researchLeft(w).length ? '' : '';
     const ch = charterDef(w.charter);
     const feastBtn = ch?.metric.kind === 'longTable' && !w.feast?.done ? (() => {
       const f = feastCheck(w); const wait = Math.max(0, Math.ceil((w.feast?.readyAt ?? 0) - w.hour));
@@ -788,10 +770,10 @@ export class UI {
     const sea = seasonOf(w);
     const cap = storageCap(w), st = stored(w);
     const spoiling = spoilingFood(w) >= 5 && w.owned.includes('storehouse');
-    const storeChip = `<button type="button" data-act="workplaces" data-arg="stockpile,storehouse" class="chip store${st >= cap ? ' full' : ''}" title="Goods in storage, of what it can hold">${icon('stockpile')}<b>${Math.floor(st)}/${cap}</b><span class="nm"> stored</span></button>`
-      + (spoiling ? '<button type="button" data-act="storage-help" class="chip spoil" title="Food left on stockpiles is spoiling. A storehouse keeps it fresh."><span class="nm">food </span>spoiling →</button>' : '');
+    const storeChip = `<button type="button" data-act="workplaces" data-arg="stockpile,storehouse" class="chip store${st >= cap ? ' full' : ''}" title="Storage used">${icon('stockpile')}<b>${Math.floor(st)}/${cap}</b><span class="nm"> stored</span></button>`
+      + (spoiling ? '<button type="button" data-act="storage-help" class="chip spoil" title="Food spoils on stockpiles. A storehouse keeps it fresh."><span class="nm">food </span>spoiling →</button>' : '');
     // on a phone the names drop and the icons carry them; they stay for screen readers and on hover
-    const goldChip = `<button type="button" data-act="resource" data-arg="gold" class="chip gold" title="Gold: rent each season, the Crown's stipend, events and selling to the caravan" aria-label="${Math.floor(w.gold)} gold">${icon('gold')}<b>${Math.floor(w.gold)}</b><span class="nm"> gold</span></button>`;
+    const goldChip = `<button type="button" data-act="resource" data-arg="gold" class="chip gold" title="Gold" aria-label="${Math.floor(w.gold)} gold">${icon('gold')}<b>${Math.floor(w.gold)}</b><span class="nm"> gold</span></button>`;
     // goods grouped: wood on its own, then raw food, meals, drinks, fine materials and remedies as totals (each opens its
     // breakdown), then whatever the charter counts on its own; "+N" shows every good
     const chip = (arg: string, ico: string, n: number, name: string, cls = '') => `<button type="button" data-act="resource" data-arg="${arg}" class="chip${cls}" title="${esc(name)}" aria-label="${Math.floor(n)} ${esc(name)}">${icon(ico)}<b>${Math.floor(n)}</b><span class="nm"> ${esc(name)}</span></button>`;
@@ -815,19 +797,19 @@ export class UI {
       <div class="res">${res}</div>
       <section class="status${this.charterCollapsed ? ' is-collapsed' : ''}" aria-label="Charter and colony status">
         <button type="button" class="status-toggle" data-act="charter-toggle" aria-expanded="${!this.charterCollapsed}" aria-controls="colony-status-details" aria-label="${this.charterCollapsed ? 'Expand' : 'Collapse'} charter details: ${esc(title)}">
-          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : camp ? (campNext ? `${campDone}/${camp.length} · Next: ${esc(campNext.label)}` : 'First charter tomorrow') : 'Colony status'}${issueCount ? ` · ⚠ ${issueCount}` : ''}</span></span>
+          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : camp ? (campNext ? `${campDone}/${camp.length} · Next: ${esc(campNext.label)}` : 'First charter tomorrow') : 'Colony status'}</span></span>
           <svg class="status-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         ${prog ? `<div class="meter" role="progressbar" aria-label="Charter progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}"><i style="width:${(pct * 100).toFixed(1)}%"></i>${steps ? '<b class="tick" style="left:33.3%"></b><b class="tick" style="left:66.7%"></b>' : ''}</div>` : ''}
         <div id="colony-status-details" class="status-details" ${this.charterCollapsed ? 'hidden' : ''}>
         <div class="charter">
           ${prog ? `
-          ${this.requirementChips(w)}${feastBtn}${draftLine(steps)}` : camp ? this.campList(camp) : w.research && !w.charterOffered ? `<div class="ch-label">The first charter arrives on the morning of day ${sc.firstCharterDay}.</div>` : ''}
-          ${researchChip}${concernCards(w)}
+          ${this.requirementChips(w)}${feastBtn}` : camp ? this.campList(camp) : w.research && !w.charterOffered ? `<div class="ch-label">First charter on day ${sc.firstCharterDay}</div>` : ''}
         </div>
         <div class="threats">
-          <button type="button" class="strain" data-act="strain-open" title="Frontier strain: a mood penalty that rises every day, faster when people's needs go unmet. Tap for why."><span>Strain</span><b>${strain}</b><small class="rate">▲ ${strainPerDay(w).toFixed(1)}/day</small></button>
-          <button type="button" data-act="help" data-arg="loss" class="leavers" title="If ${sc.collapse.lost} settlers leave or die${sc.collapse.minAlive ? `, or only ${sc.collapse.minAlive} remain` : ''}, the colony collapses"><span>Lost</span><div class="pips">${pips}</div></button>
+          <button type="button" class="strain" data-act="strain-open" title="Strain lowers everyone's mood"><span>Strain</span><b>${strain}</b><small class="rate">▲ ${strainPerDay(w).toFixed(1)}/day</small></button>
+          <button type="button" data-act="help" data-arg="loss" class="leavers" title="The colony falls at ${sc.collapse.lost} lost"><span>Lost</span><span class="pips">${pips}</span></button>
+          ${prog ? draftLine(steps) : ''}
         </div>
         </div>
       </section>
@@ -848,7 +830,7 @@ export class UI {
   private requirementChips(w: World) {
     const tile = (s: Route['steps'][number]) => {
       const name = BUILDING_BY_ID[s.def].name;
-      const label = s.how === 'build' ? `Build ${name}` : s.how === 'study' ? `Study ${RESEARCH_BY_ID[s.research!].name} for the ${name.toLowerCase()}` : `Draft a ${name.toLowerCase()} blueprint`;
+      const label = s.how === 'build' ? `Build ${name}` : s.how === 'study' ? `Study ${RESEARCH_BY_ID[s.research!].name}` : `Needs a ${name.toLowerCase()} blueprint`;
       const inner = `${icon(s.def)}<i class="rb ${s.how}">${ROUTE_GLYPH[s.how]}</i>`;
       return s.how === 'draft' ? `<span class="rtile draft" title="${esc(label)}" role="img" aria-label="${esc(label)}">${inner}</span>`
         : `<button type="button" class="rtile ${s.how}" data-act="catalog-help" data-arg="${s.def}" title="${esc(label)}" aria-label="${esc(label)}">${inner}</button>`;
@@ -886,7 +868,7 @@ export class UI {
     if (b.def !== 'pavilion' || !Object.values(larderOf(b)).some(n => (n ?? 0) >= 1)) return '';
     const armed = this.releaseArm === b.uid;
     void w;
-    return `<button type="button" class="ghost${armed ? ' danger' : ''}" data-act="release-stash" data-arg="${b.uid}">${armed ? 'Tap again: everything goes back to storage' : 'Release the larder'}</button>`;
+    return `<button type="button" class="ghost${armed ? ' danger' : ''}" data-act="release-stash" data-arg="${b.uid}">${armed ? 'Tap again to empty' : 'Empty larder'}</button>`;
   }
 
   private helpCard(w: World) {
@@ -898,22 +880,20 @@ export class UI {
       body = `<p class="lede">${SEASON_NAMES[next]} in ${left} day${left === 1 ? '' : 's'}.</p>${seasonEffects(w, sea.season, 'Now')}${seasonEffects(w, next, 'Next')}`;
     } else if (this.help === 'loss') {
       title = `${lost(w)}/${START.collapse.lost} settlers lost`;
-      body = `<p class="lede">The colony collapses at ${START.collapse.lost} lost settlers or ${START.collapse.minAlive} survivors.</p><ul class="thoughts">${w.colonists.filter(c => c.left).map(c=>`<li><span>${esc(c.name)}</span><b>${c.died ? 'Died' : 'Left'}</b></li>`).join('') || '<li>No settlers lost.</li>'}</ul>`;
+      body = `<p class="lede">The colony falls at ${START.collapse.lost} lost, or ${START.collapse.minAlive} left.</p><ul class="thoughts">${w.colonists.filter(c => c.left).map(c=>`<li><span>${esc(c.name)}</span><b>${c.died ? 'Died' : 'Left'}</b></li>`).join('') || '<li>No settlers lost.</li>'}</ul>`;
     } else {
-      title = 'Recipes'; body = '<p class="lede">Workers try enabled recipes in priority order when a complete batch is possible. Use ↑/↓ to reorder; stars show efficiency. Switch a recipe off to reserve its ingredients.</p>';
+      title = 'Recipes'; body = '<p class="lede">↑↓ sets the order. ★ is efficiency. Turn a recipe off to keep its ingredients.</p>';
     }
     return `<div class="card-wrap"><p class="eyebrow">Help</p><h2>${title}</h2>${body}<button type="button" class="ghost skip" data-act="help-close">Close</button></div>`;
   }
 
   private strainCard(w: World) {
     const sea = seasonOf(w);
-    const seasonLine = sea.season === 'winter' ? `Winter: everyone needs a warm home. Homes and the hearth burn about ${Math.round(winterFuelPerDay(w))} wood a day.`
-      : sea.season === 'autumn' ? `Autumn: winter in ${sea.toWinter} day${sea.toWinter === 1 ? '' : 's'}. Homes and the hearth will burn about ${Math.round(winterFuelPerDay(w, true))} wood a day.` : '';
-    const pct = (x: number) => `${Math.round(x * 100)}%`;
-    return `<div class="card-wrap event"><p class="eyebrow">Frontier strain</p><h2>Strain ${Math.round(w.strain)}, rising ${strainPerDay(w).toFixed(1)} a day</h2>
-      <p class="lede">Every settler's mood drops by the strain. It rises a little each day, faster in a bigger colony and later in the run.</p>
+    const seasonLine = sea.season === 'winter' ? `Winter: homes and the hearth burn ~${Math.round(winterFuelPerDay(w))} wood a day.`
+      : sea.season === 'autumn' ? `Winter in ${sea.toWinter} day${sea.toWinter === 1 ? '' : 's'}: homes will burn ~${Math.round(winterFuelPerDay(w, true))} wood a day.` : '';
+    return `<div class="card-wrap event"><p class="eyebrow">Strain</p><h2>Strain ${Math.round(w.strain)} · +${strainPerDay(w).toFixed(1)}/day</h2>
+      <p class="lede">Lowers every settler's mood. Each finished charter cuts it ${Math.round(START.relief.charter * 100)}%.</p>
       ${seasonLine ? `<p class="terms">${esc(seasonLine)}</p>` : ''}
-      <p class="terms">It eases when a charter is finished (by ${pct(START.relief.charter)}).</p>
       <div class="opts"><button type="button" class="ghost skip" data-act="strain-close">Close</button></div>`;
   }
 
@@ -943,12 +923,12 @@ export class UI {
     const rank = (c: Colonist) => (e.skill ? c.skills[e.skill] * 2 : 0) + (c.job == null ? 3 : 0) + (e.def === 'feud' && c.traits.includes('sunny') ? 8 : 0) - (e.pair?.includes(c.id) ? 20 : 0);
     const rows = ok.sort((a, b) => rank(b) - rank(a)).map(c => {
       const job = buildingByUid(w, c.job);
-      const note = [e.skill ? `${SKILL_NAMES[e.skill]} ${Math.floor(c.skills[e.skill])}` : '', job ? `leaves the ${BUILDING_BY_ID[job.def].name.toLowerCase()}` : 'laborer', e.def === 'feud' && c.traits.includes('sunny') ? 'sunny, twice as persuasive' : '', e.pair?.includes(c.id) ? 'part of the feud' : ''].filter(Boolean).join(' · ');
+      const note = [e.skill ? `${SKILL_NAMES[e.skill]} ${Math.floor(c.skills[e.skill])}` : '', job ? `from ${BUILDING_BY_ID[job.def].name.toLowerCase()}` : 'laborer', e.def === 'feud' && c.traits.includes('sunny') ? 'sunny, twice as persuasive' : '', e.pair?.includes(c.id) ? 'part of the feud' : ''].filter(Boolean).join(' · ');
       return `<button type="button" class="row${c.id === e.assignee ? ' chosen' : ''}" data-act="errand-send" data-arg="${e.id}:${c.id}">${avatar(c)}<span class="who"><b>${esc(c.name)}</b><small>${esc(note)}</small></span><span class="add">${c.id === e.assignee ? 'Sent' : 'Send'}</span></button>`;
     }).join('');
     const def = { hours: e.hours, left: Math.max(0, Math.ceil(e.deadline - w.hour)) };
-    return `<div class="card-wrap event"><p class="eyebrow">Someone needs to go</p><h2>${esc(e.title)}</h2><p class="lede">${esc(e.text)}</p>
-      <p class="terms">About ${def.hours} hours of work${e.skill ? `, faster with ${SKILL_NAMES[e.skill].toLowerCase()} skill` : ''}. ${def.left} hours before it goes wrong.</p>
+    return `<div class="card-wrap event"><p class="eyebrow">Errand</p><h2>${esc(e.title)}</h2><p class="lede">${esc(e.text)}</p>
+      <p class="terms">${def.hours}h of work · ${def.left}h left${e.skill ? ` · ${SKILL_NAMES[e.skill].toLowerCase()} helps` : ''}</p>
       <div class="rows picker">${rows}</div>
       ${fromDecision ? `<button type="button" class="ghost skip" data-act="errand-later">Decide later</button>` : `<button type="button" class="ghost skip" data-act="errand-close">Close</button>`}</div>`;
   }
@@ -957,8 +937,10 @@ export class UI {
   private renderSheet(w: World, force: boolean) {
     const pop = alive(w);
     const tabs = `<nav class="tabs">
-      ${(['colonists', 'build', 'ledger', 'issues', 'log', 'menu'] as Tab[]).map(t => { const n = t === 'colonists' ? pop.length : t === 'issues' ? this.rankedIssues(w).length : 0;
-        return `<button type="button" data-act="tab" data-arg="${t}" class="${this.tab === t && this.open ? 'on' : ''}"${this.tab === t && this.open ? ' aria-current="page"' : ''}><span class="tico">${TAB_GLYPH[t]}${n ? `<em class="${t === 'issues' ? 'warn' : ''}">${n}</em>` : ''}</span><span class="tl">${TAB_NAME[t]}</span></button>`; }).join('')}
+      ${TABS.map(t => { const badge = t === 'colonists' ? `<em>${pop.length}</em>` : t === 'research' ? this.researchBadge(w) : '';
+        // a detail page belongs to its tab: a settler to Settlers, a building to Buildings
+        const on = this.open && (this.detail ? (this.detail.kind === 'colonist' ? 'colonists' : 'buildings') === t : this.tab === t);
+        return `<button type="button" data-act="tab" data-arg="${t}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}><span class="tico">${TAB_GLYPH[t]}${badge}</span><span class="tl">${TAB_NAME[t]}</span></button>`; }).join('')}
       ${this.open ? `<button type="button" class="x" data-act="close" aria-label="Close panel">×</button>` : ''}
     </nav>`;
     let body = '';
@@ -966,9 +948,10 @@ export class UI {
       if (this.detail?.kind === 'colonist') body = this.colonistDetail(w, this.detail.id);
       else if (this.detail?.kind === 'building') body = this.buildingDetail(w, this.detail.id);
       else if (this.tab === 'colonists') body = this.colonistList(w);
-      else if (this.tab === 'build') body = this.destination ? this.destinationList(w) : this.buildList(w);
-      else if (this.tab === 'ledger') body = ledger(w, this.resource);
-      else if (this.tab === 'issues') body = this.issueList(w);
+      else if (this.tab === 'build') body = this.destination ? this.destinationList(w) : this.catalogList(w);
+      else if (this.tab === 'buildings') body = this.destination ? this.destinationList(w) : this.buildingsList(w);
+      else if (this.tab === 'research') body = this.researchView(w);
+      else if (this.tab === 'ledger') body = ledger(w, this.resource) + foodRules(w);
       else if (this.tab === 'menu') body = this.menuView(w);
       else body = this.logList(w);
     }
@@ -977,17 +960,22 @@ export class UI {
     if (force || html !== this.lastSheet) {
       const scroller = el.querySelector('.sheet-body');
       if (this.sheetKey) this.sheetScroll.set(this.sheetKey, scroller?.scrollTop ?? 0);
-      const key = this.detail ? `${this.detail.kind}:${this.detail.id}` : `${this.tab}:${JSON.stringify(this.destination)}:${this.peopleFilter?.join(',') ?? ''}:${this.colonistFilter}:${this.colonistSort}:${this.buildMode}:${this.buildingFilter}:${this.catalogGroup}:${this.resource}`;
-      replaceMarkup(el, html, key === this.sheetKey); this.lastSheet = html; this.sheetKey = key;
+      const key = this.detail ? `${this.detail.kind}:${this.detail.id}` : `${this.tab}:${JSON.stringify(this.destination)}:${this.peopleFilter?.join(',') ?? ''}:${this.colonistFilter}:${this.colonistView}:${this.buildingFilter}:${this.catalogGroup}:${this.resource}`;
+      const changed = key !== this.sheetKey;
+      replaceMarkup(el, html, !changed); this.lastSheet = html; this.sheetKey = key;
+      if (changed) el.querySelector('.sheet-body')?.classList.add('enter');
       const s2 = el.querySelector('.sheet-body'); if (s2) s2.scrollTop = this.sheetScroll.get(key) ?? 0;
     }
+    if (this.open && !el.classList.contains('open')) { el.classList.remove('opening'); void el.offsetWidth; el.classList.add('opening'); }
     el.classList.toggle('open', this.open);
+    // the settler just assigned glows once in the list
+    if (this.flash != null) { el.querySelector(`.sheet-body [data-act=colonist][data-arg="${this.flash}"]`)?.closest('.row, .worker, li, div')?.classList.add('flash'); this.flash = null; }
     if (this.anchor) { const target = el.querySelector<HTMLElement>(`#${this.anchor}`); target?.closest('details')?.setAttribute('open', ''); if (target) { const scroller = el.querySelector('.sheet-body')!; scroller.scrollTop = target.offsetTop - (scroller as HTMLElement).offsetTop; } this.anchor = null; }
   }
 
   private colonistList(w: World) {
     if (this.colonistView === 'work') return this.workGrid(w);
-    const rows = alive(w).filter(c => (!this.peopleFilter || this.peopleFilter.includes(c.id)) && matchesPerson(c, this.colonistFilter)).sort((a, b) => this.colonistSort === 'name' ? a.name.localeCompare(b.name) : a.mood - b.mood || a.id - b.id).map(c => {
+    const rows = alive(w).filter(c => (!this.peopleFilter || this.peopleFilter.includes(c.id)) && matchesPerson(c, this.colonistFilter)).sort((a, b) => a.mood - b.mood || a.id - b.id).map(c => {
       const partner = colonistById(w, c.partner);
       const job = buildingByUid(w, c.job), state = personState(c, w.hour);
       return `<button type="button" class="row person" data-act="colonist" data-arg="${c.id}" aria-label="${esc(`${c.name}, ${job ? BUILDING_BY_ID[job.def].name : 'laborer'}, mood ${Math.round(c.mood)}${state ? `, ${state}` : ''}`)}">
@@ -997,22 +985,38 @@ export class UI {
         <span class="mood ${moodClass(c.mood, c.sulking)}"><b><span class="trend">${MOOD_TREND[moodDirection(c)]}</span>${Math.round(c.mood)}</b><i style="width:${c.mood}%"></i></span>
       </button>`;
     }).join('');
-    return `<div class="list-head"><span class="stats"><span title="Colonists">${PERSON_GLYPH}${alive(w).length}</span><span title="Beds">${icon('leanto')}${beds(w)}</span><span title="Laborers: build, haul, clean">${LABORER_GLYPH}${laborers(w).length}</span><span title="Average mood">${MOOD_GLYPH}${Math.round(avgMood(w))}</span></span>
+    return `<div class="list-head"><span class="stats"><span title="Settlers">${PERSON_GLYPH}${alive(w).length}</span><span title="Beds">${icon('leanto')}${beds(w)}</span><span title="Laborers: build, haul, clean">${LABORER_GLYPH}${laborers(w).length}</span><span title="Average mood">${MOOD_GLYPH}${Math.round(avgMood(w))}</span></span>
       <button type="button" class="ghost" data-act="auto">Reset work</button></div>
       <div class="segs two">${(['list', 'work'] as const).map(v => `<button type="button" class="seg${this.colonistView === v ? ' on' : ''}" data-act="colonist-view" data-arg="${v}" aria-pressed="${this.colonistView === v}">${v === 'list' ? 'People' : 'Work'}</button>`).join('')}</div>
-      <div class="filters">${selectHtml('colonist-filter', 'Show colonists', this.colonistFilter, [['all','Everyone'],['ill','Ill'],['hungry','Hungry'],['unhoused','No bed'],['sulking','Sulking'],['free','No job']])}${selectHtml('colonist-sort', 'Sort colonists', this.colonistSort, [['mood','Lowest mood'],['name','Name']])}</div>${concernCards(w)}${this.peopleFilter ? '<button type="button" class="ghost" data-act="tab" data-arg="colonists">Show everyone</button>' : ''}<div class="rows">${rows || '<p class="empty">No matching colonists.</p>'}</div>
-      <details data-key="food-rules"><summary id="food-rules">Food and drink rules · ${w.forbidden.length} reserved</summary><p class="muted hint">Reserved food and drink stay in storage for charters and feasts: nobody eats them, and the tavern doesn't pour them.</p>
-      <div class="foodrules">${([...FOODS, ...CATEGORIES.drink.members] as ResourceId[]).map(f => {
-        const on = !w.forbidden.includes(f), drink = CATEGORIES.drink.members.includes(f);
-        return `<button type="button" class="rule${on ? ' on' : ''}" data-act="food" data-arg="${f}" aria-label="${on ? 'Reserve' : drink ? 'Allow drinking' : 'Allow eating'} ${RESOURCES.find(r=>r.id === f)!.name}" aria-pressed="${on}">${icon(f)}${RESOURCES.find(r => r.id === f)!.name}<small>${on ? (drink ? '✓ Drink' : '✓ Eat') : '◇ Reserved'} · ${Math.floor(w.res[f])}</small></button>`;
-      }).join('')}</div></details>`;
+      ${this.settlerChips(w)}${this.peopleFilter ? '<button type="button" class="ghost" data-act="tab" data-arg="colonists">Show everyone</button>' : ''}<div class="rows">${rows || '<p class="empty">Nobody matches.</p>'}</div>`;
+  }
+
+  /** filter chips: Everyone, then only the filters someone matches, with how many */
+  private settlerChips(w: World) {
+    const all = alive(w);
+    const opts = ([['ill', 'Ill'], ['hungry', 'Hungry'], ['unhoused', 'No bed'], ['sulking', 'Sulking'], ['free', 'No job']] as const).map(([k, label]) => ({ k, label, n: all.filter(c => matchesPerson(c, k)).length })).filter(o => o.n);
+    if (this.colonistFilter !== 'all' && !opts.some(o => o.k === this.colonistFilter)) this.colonistFilter = 'all';
+    if (!opts.length) return '';
+    const chip = (k: string, label: string, n = 0) => `<button type="button" class="fchip${this.colonistFilter === k ? ' on' : ''}" data-act="colonist-filter" data-arg="${k}" aria-pressed="${this.colonistFilter === k}">${label}${n ? ` <b>${n}</b>` : ''}</button>`;
+    return `<div class="chips" role="group" aria-label="Show settlers">${chip('all', 'Everyone')}${opts.map(o => chip(o.k, o.label, o.n)).join('')}</div>`;
+  }
+
+  /** the Research tab's badge: how far the study is, or ! when it's stalled */
+  private researchBadge(w: World) {
+    // during the tour, the research tab stays quiet until the research step
+    const camp = this.guideActive(w) || this.guideWelcome(w) ? this.campItems(w) : null;
+    if (camp && camp.find(i => !i.done)?.id !== 'research') return '';
+    const r = w.research, cur = r?.current ? RESEARCH_BY_ID[r.current] : undefined;
+    if (!cur) return r && researchOpen(w).length ? '<em class="warn">!</em>' : '';
+    const stalled = Object.keys(researchStillNeeds(w)).length > 0 || !desks(w).some(b => workersAt(w, b.uid).length);
+    return stalled ? '<em class="warn">!</em>' : `<em class="pct">${Math.floor((r!.progress / cur.hours) * 100)}%</em>`;
   }
 
   private colonistDetail(w: World, id: number) {
     const c = colonistById(w, id);
-    if (!c || c.left) return `<p class="empty">This colonist has left.</p><button type="button" class="ghost" data-act="back">Back to colonists</button>`;
+    if (!c || c.left) return `<p class="empty">This settler has left.</p><button type="button" class="ghost" data-act="back">Back</button>`;
     const traits = c.traits.map(t => `<div class="trait"><b>${TRAIT_BY_ID[t].name}</b><span>${esc(TRAIT_BY_ID[t].desc)}</span></div>`).join('');
-    const thoughts = c.thoughts.map(t => `<li class="${t.value >= 0 ? 'pos' : 'neg'}${t.label.startsWith('The frontier') ? ' wear' : ''}"><span>${logText(w,t.label)}</span><b>${t.value > 0 ? '+' : '−'}${Math.abs(Math.round(t.value))}</b></li>`).join('');
+    const thoughts = [...c.thoughts].sort((a, b) => a.value - b.value).map(t => `<li class="${t.value >= 0 ? 'pos' : 'neg'}${t.label.startsWith('The frontier') ? ' wear' : ''}"><span>${logText(w,t.label)}</span><b>${t.value > 0 ? '+' : '−'}${Math.abs(Math.round(t.value))}</b></li>`).join('');
     const others = alive(w).filter(o => o.id !== c.id).map(o => ({ o, v: opinion(w, c.id, o.id) }));
     const friends = others.filter(x => x.v > 25).sort((a, b) => b.v - a.v).slice(0, 3);
     const rivals = others.filter(x => x.v < -25).sort((a, b) => a.v - b.v).slice(0, 3);
@@ -1021,26 +1025,24 @@ export class UI {
       partner ? `<button type="button" class="rel love" data-act="colonist" data-arg="${partner.id}">${avatar(partner,'avatar-mini')} ♥ ${esc(first(partner))} →</button>` : '',
       ...friends.map(x => `<button type="button" class="rel friend" data-act="colonist" data-arg="${x.o.id}">${avatar(x.o,'avatar-mini')} ♥ ${esc(first(x.o))} →</button>`),
       ...rivals.map(x => `<button type="button" class="rel rival" data-act="colonist" data-arg="${x.o.id}">${avatar(x.o,'avatar-mini')} × ${esc(first(x.o))} →</button>`),
-    ].join('') || '<span class="muted">No strong feelings about anyone yet.</span>';
+    ].join('') || '<span class="muted">No friends or rivals yet.</span>';
     const job = buildingByUid(w, c.job), trade = tradeOf(w, c);
     const illness = c.illness ? `<section class="urgent"><b>✚ ${esc(c.illness.name)} · ${Math.round(c.illness.severity)}/100</b>${meter(c.illness.severity, 'Illness severity')}<div class="actions"><button type="button" class="ghost" data-act="need" data-arg="health">${esc(buildingDestination(w, 'clinic', true).label)} →</button></div><small>${c.illness.contagious ? 'At 100, this illness can be fatal.' : 'At 100, leaves for treatment.'}</small></section>` : '';
-    const personalFixes = assess(w).filter(issue=>issue.personIds.includes(c.id) && issue.fixes.length).slice(0,2);
-    const remedies = personalFixes.map(issue=>`<button type="button" class="ghost" data-act="fix" data-arg="${issue.id}:0">${esc(fixDestination(w,issue.fixes[0]).label)} →</button>`).join('');
-    const worst = [...c.thoughts].filter(t => t.value < 0 && !t.label.startsWith('The frontier')).sort((a,b) => a.value - b.value)[0];
+    const top = this.rankedIssues(w).find(issue => issue.personIds.includes(c.id));
+    const alertLine = top ? `<div class="p-alert ${top.level}"><span>${alertLabel(top)}</span>${top.fixes.length ? `<button type="button" class="ghost" data-act="fix" data-arg="${top.id}:0">${esc(fixDestination(w, top.fixes[0]).label)} →</button>` : ''}</div>` : '';
     return `<div class="detail">
-      <div class="d-head"><button type="button" class="ghost back" data-act="back">← Colonists</button></div>
+      <div class="d-head"><button type="button" class="ghost back" data-act="back">← Settlers</button></div>
       <div class="who-big">${avatar(c,'avatar-large')}<div><h2>${esc(c.name)}</h2><p>${esc(activityText(w, c))}</p></div>
         <div class="mood-big ${moodClass(c.mood, c.sulking)}" title="Mood ${Math.round(c.mood)}, heading to ${Math.round(c.moodTarget)}"><b>${Math.round(c.mood)}</b>${MOOD_TREND[moodDirection(c)] ? `<small>${MOOD_TREND[moodDirection(c)]} ${Math.round(c.moodTarget)}</small>` : ''}</div></div>
-      ${c.sulking ? '<p class="warnline">☁ Sulking · works again above mood 32</p>' : c.mood < 15 ? '<p class="warnline">⚠ May leave</p>' : ''}${illness}
-      ${worst ? `<p class="warnline">${logText(w,worst.label)} <b>−${Math.abs(Math.round(worst.value))}</b></p>` : ''}
-      <div class="actions">${remedies}${job ? `<button type="button" class="ghost" data-act="building" data-arg="${job.uid}">${icon(job.def)} ${esc(BUILDING_BY_ID[job.def].name)} →</button>` : ''}${c.bed != null ? `<button type="button" class="ghost" data-act="building" data-arg="${c.bed}">⌂ Home →</button>` : '<button type="button" class="ghost" data-act="need" data-arg="shelter">⌂ Find a bed →</button>'}<button type="button" class="ghost" data-act="jobs">⚒ Work ↓</button></div>
-      <p class="prefs">${icon('coats')} ${(c.coatHours ?? 0) > 0 ? `${c.coatStoredAt != null ? 'Coat stored' : 'Warm coat'} · ${Math.ceil(c.coatHours! / 24)} days of wear` : 'No coat · collects one in winter'} <button type="button" class="text-link" data-act="source" data-arg="coats">Coat supply →</button></p>
+      ${breakingBanner(w, c)}${illness}${alertLine}
+      <div class="actions">${job ? `<button type="button" class="ghost" data-act="building" data-arg="${job.uid}">${icon(job.def)} ${esc(BUILDING_BY_ID[job.def].name)} →</button>` : ''}${c.bed != null ? `<button type="button" class="ghost" data-act="building" data-arg="${c.bed}">⌂ Home →</button>` : '<button type="button" class="ghost" data-act="need" data-arg="shelter">⌂ Find a bed →</button>'}<button type="button" class="ghost" data-act="jobs">⚒ Work ↓</button></div>
+      <p class="prefs">${icon('coats')} ${(c.coatHours ?? 0) > 0 ? `${c.coatStoredAt != null ? 'Coat stored' : 'Warm coat'} · ${Math.ceil(c.coatHours! / 24)} days of wear` : 'No coat'} <button type="button" class="text-link" data-act="source" data-arg="coats">Coat supply →</button></p>
+      <h3 id="person-jobs">Work <small class="muted">· now ${esc(nowDoing(w, c))}</small></h3>${prioRow(w, c)}<p class="muted hint">1 first · 4 last · blank never</p>
       ${(c.wants ?? []).length ? `<h3>Wants</h3><p class="traits wants">${wantChips(w, c)}</p>` : ''}
-      ${breakingBanner(w, c)}<h3>Mood</h3>${moodLedger(w, c)}<ul class="thoughts">${thoughts}</ul>
-      <h3 id="person-jobs">Work <small class="muted">· now ${esc(nowDoing(w, c))}</small></h3>${prioRow(w, c)}<p class="muted hint">Tap to change: 1 first, 4 last, blank never. With nothing to do, they haul.</p>
-      <details data-key="skills"><summary>Skills & preferences</summary><p class="prefs">♥ ${JOB_NAMES[c.likes]} · × ${JOB_NAMES[c.dislikes]}${tasteLine(c)} · hunger ${Math.round(c.hunger)} · fun ${Math.round(c.fun)}</p><div class="skills">${skillKinds(c).map(k => `<div class="skill${k === c.likes ? ' fav' : ''}"><span>${SKILL_NAMES[k]}</span><i><b style="width:${c.skills[k] * 10}%"></b></i><em>${Math.floor(c.skills[k])}</em></div>`).join('')}</div></details>
+      <h3>Mood <small class="muted">→ ${Math.round(c.moodTarget)}</small></h3><ul class="thoughts">${thoughts || '<li class="muted">Nothing on their mind.</li>'}</ul>${comfortLine(w, c)}
+      <details data-key="skills"><summary>Skills</summary><p class="prefs">♥ ${JOB_NAMES[c.likes]} · × ${JOB_NAMES[c.dislikes]}${tasteLine(c)} · hunger ${Math.round(c.hunger)} · fun ${Math.round(c.fun)}</p><div class="skills">${skillKinds(c).map(k => `<div class="skill${k === c.likes ? ' fav' : ''}"><span>${SKILL_NAMES[k]}</span><i><b style="width:${c.skills[k] * 10}%"></b></i><em>${Math.floor(c.skills[k])}</em></div>`).join('')}</div></details>
       <details data-key="traits"><summary>Traits · joined day ${c.joinedDay}</summary><div class="traits">${traits}</div></details>
-      <details data-key="relationships"><summary>Relationships</summary><div class="rels">${rel}</div></details>
+      <details data-key="relationships"><summary>Friends & rivals</summary><div class="rels">${rel}</div></details>
     </div>`;
   }
 
@@ -1051,22 +1053,24 @@ export class UI {
     const rows = people.map(c => `<div class="wg-row"><button type="button" class="wg-who" data-act="colonist" data-arg="${c.id}" title="${esc(c.name)} · ${esc(nowDoing(w, c))}">${avatar(c, 'avatar-mini')}<small>${esc(first(c))}</small></button>${WORK_KINDS.map(k => prioCell(w, c, k)).join('')}</div>`).join('');
     return `<div class="segs two">${(['list', 'work'] as const).map(v => `<button type="button" class="seg${this.colonistView === v ? ' on' : ''}" data-act="colonist-view" data-arg="${v}" aria-pressed="${this.colonistView === v}">${v === 'list' ? 'People' : 'Work'}</button>`).join('')}</div>
       <div class="wgrid">${head}${rows}</div>
-      <p class="muted hint">Tap a cell: 1 first, 4 last, blank never. ♥ loves it, × hates it. Number under the cell: skill. With nothing on their list, settlers haul.</p>
-      <button type="button" class="ghost" data-act="auto">Reset everyone's work</button>`;
+      <p class="muted hint">1 first · 4 last · blank never · ♥ loves · × hates · corner: skill</p>
+      <button type="button" class="ghost" data-act="auto">Reset work</button>${laborBlock(w)}`;
   }
 
-  private buildList(w: World) {
-    const mode = `<div class="segs two">${['catalog','manage'].map(m => `<button type="button" class="seg${this.buildMode === m ? ' on' : ''}" data-act="build-mode" data-arg="${m}" aria-pressed="${this.buildMode === m}">${m === 'manage' ? 'In colony' : 'Build new'}</button>`).join('')}</div>`;
-    if (this.buildMode === 'manage') {
-      const buildings = w.buildings.filter(b => {
-        const d = BUILDING_BY_ID[b.def];
-        if (this.buildingFilter === 'sites') return !b.built;
-        if (!b.built) return this.buildingFilter === 'all';
-        if (this.buildingFilter === 'unstaffed') return d.slots > workersAt(w,b.uid).length;
-        if (this.buildingFilter === 'blocked') return !!blockedReason(w,b);
-        if (this.buildingFilter === 'inefficient') return !!d.needs && b.eff < 0.6;
-        return true;
-      }).sort((a,b) => Number(buildingStatus(w,b).warning) - Number(buildingStatus(w,a).warning));
+  /** every building in the colony, one row per kind; construction sites on top, problems first */
+  private buildingsList(w: World) {
+      const test: Record<string, (b: Building) => boolean> = {
+        all: () => true,
+        problems: b => b.built && buildingStatus(w, b).warning,
+        unstaffed: b => b.built && BUILDING_BY_ID[b.def].slots > workersAt(w, b.uid).length,
+        sites: b => !b.built,
+      };
+      const filter = test[this.buildingFilter] && (this.buildingFilter === 'all' || w.buildings.some(test[this.buildingFilter])) ? this.buildingFilter : 'all';
+      const chips = `<div class="chips" role="group" aria-label="Show buildings">${([['all', 'All'], ['problems', 'Problems'], ['unstaffed', 'Open jobs'], ['sites', 'Building']] as const).map(([k, label]) => {
+        const n = k === 'all' ? 0 : w.buildings.filter(test[k]).length;
+        return k === 'all' || n ? `<button type="button" class="fchip${filter === k ? ' on' : ''}" data-act="building-filter" data-arg="${k}" aria-pressed="${filter === k}">${label}${n ? ` <b>${n}</b>` : ''}</button>` : '';
+      }).join('')}</div>`;
+      const buildings = w.buildings.filter(test[filter]).sort((a,b) => Number(buildingStatus(w,b).warning) - Number(buildingStatus(w,a).warning));
       // one row per kind of building: count, workers or capacity, and the worst problem first; sites on top
       const sites = buildings.filter(b => !b.built);
       const groups = new Map<string, Building[]>();
@@ -1079,9 +1083,11 @@ export class UI {
           <span class="bg-ico">${icon(def) || (def === 'hearth' ? HEARTH_GLYPH : '')}</span><span class="who"><b>${esc(d.name)}${bs.length > 1 ? ` <em>×${bs.length}</em>` : ''}</b>${warn ? `<small class="warnlabel">⚠ ${esc(warn.label)}${st.filter(x => x.warning).length > 1 ? ` ×${st.filter(x => x.warning).length}` : ''}</small>` : ''}</span>
           <span class="bg-sum">${d.slots ? `${PERSON_GLYPH}` : ''}${esc(summary)}</span></button>` };
       }).sort((a, b) => Number(!!b.warn) - Number(!!a.warn) || BUILDINGS.findIndex(x => x.id === a.def) - BUILDINGS.findIndex(x => x.id === b.def));
-      return mode + `<div class="filters">${selectHtml('building-filter','Show buildings',this.buildingFilter,[['all','All buildings'],['unstaffed','Open jobs'],['blocked','Blocked'],['inefficient','Low efficiency'],['sites','Construction']])}</div>
-        ${sites.length ? `<div class="rows">${sites.map(b => this.siteRow(w, b)).join('')}</div>` : ''}<div class="rows">${rows.map(r => r.html).join('') || (sites.length ? '' : '<p class="empty">No matching buildings.</p>')}</div>`;
-    }
+      return chips + `${sites.length ? `<div class="rows">${sites.map(b => this.siteRow(w, b)).join('')}</div>` : ''}<div class="rows">${rows.map(r => r.html).join('') || (sites.length ? '' : '<p class="empty">Nothing here.</p>')}</div>`;
+  }
+
+  /** what can be built: the unlocked buildings by group, paths, and what's still locked */
+  private catalogList(w: World) {
     const matches = (d: typeof BUILDING_BY_ID[string]) => this.catalogGroup === 'all' || buildingGroup(d.id) === this.catalogGroup;
     const short = (def: typeof BUILDING_BY_ID[string]) => Object.entries(def.cost).some(([k, n]) => stockOf(w, k as InputKey) < (n ?? 0));
     const outputs = (def: typeof BUILDING_BY_ID[string]) => [...new Set((def.recipes ?? []).map(r => r.output))].map(o => icon(o)).join('');
@@ -1090,7 +1096,7 @@ export class UI {
       const r = researchLeft(w).find(r => r.unlocks.includes(d.id));
       return `<button type="button" class="row compact" data-act="catalog-help" data-arg="${d.id}"><span class="who"><b>${icon(d.id)} ${esc(d.name)}</b><small>${r ? `Research ${esc(r.name)}` : 'Blueprint needed'}</small></span><span>→</span></button>`;
     }).join('');
-    return mode + `${(['food','work','comfort','storage'] as const).map(g => { const defs = w.owned.map(id => BUILDING_BY_ID[id]).filter(d => buildingGroup(d.id) === g); return defs.length ? `<h3 class="group">${CATALOG_GROUP[g]}</h3><div class="bps">${defs.map(card).join('')}</div>` : ''; }).join('')}<h3>Paths</h3><div class="bp"><div><b>Paths</b><small>+25% walking · 1 wood/tile</small></div><button type="button" class="act" data-act="paths">Plan</button></div><details data-key="missing-buildings"><summary>Unlocks & missing blueprints</summary><div class="rows">${missing}</div></details>`;
+    return `${(['food','work','comfort','storage'] as const).map(g => { const defs = w.owned.map(id => BUILDING_BY_ID[id]).filter(d => buildingGroup(d.id) === g); return defs.length ? `<h3 class="group">${CATALOG_GROUP[g]}</h3><div class="bps">${defs.map(card).join('')}</div>` : ''; }).join('')}<h3>Paths</h3><div class="bp"><div><b>Paths</b><small>+25% walking · 1 wood/tile</small></div><button type="button" class="act" data-act="paths">Plan</button></div><details data-key="missing-buildings"><summary>Locked</summary><div class="rows">${missing}</div></details>`;
   }
 
   private siteRow(w: World, b: Building) {
@@ -1099,7 +1105,7 @@ export class UI {
     const need = Object.keys(left).length;
     const pct = Math.round((b.progress / siteWork(b)) * 100);
     const stage = def.stages ? `Stage ${(b.stage ?? 0) + 1} of ${def.stages.length}: ${def.stages[b.stage ?? 0].label.toLowerCase()} · ` : '';
-    const status = stage + (need ? `Waiting on ${Object.entries(left).map(([r, n]) => `${Math.ceil(n ?? 0)} ${goodLabel(r as InputKey)}`).join(', ')}` : `Building · ${pct}%`);
+    const status = stage + (need ? `Needs ${Object.entries(left).map(([r, n]) => `${Math.ceil(n ?? 0)} ${goodLabel(r as InputKey)}`).join(', ')}` : `Building · ${pct}%`);
     const ratio = need ? 1 - sum(left) / Math.max(1, sum(costOf(b))) : b.progress / siteWork(b);
     return `<button type="button" class="row compact site" data-act="building" data-arg="${b.uid}"><span class="who"><b>${icon(def.id)} ${esc(def.name)}</b><small>${esc(status)}</small></span><span class="mini ${need ? 'haul' : ''}"><i style="width:${Math.round(ratio * 100)}%"></i></span></button>`;
   }
@@ -1126,7 +1132,7 @@ export class UI {
     const el = this.root.querySelector('#placebar') as HTMLElement;
     if (this.view.pathMode) {
       const planned = w.paths.filter(p => p === 1).length;
-      const html = `<div class="pb-text"><b>Planning paths</b><small>Tap to add/remove · 1 wood/tile. ${planned} planned${planned > w.res.wood ? `, but only ${Math.floor(w.res.wood)} wood` : ''}.</small></div>
+      const html = `<div class="pb-text"><b>Paths</b><small>Tap tiles · 1 wood each · ${planned} planned${planned > w.res.wood ? ` · only ${Math.floor(w.res.wood)} wood` : ''}</small></div>
         <button type="button" class="act" data-act="paths-done">Done</button>`;
       if (html !== this.lastPlaceBar) { replaceMarkup(el, html); this.lastPlaceBar = html; }
       el.classList.add('two'); el.hidden = false; return;
@@ -1137,8 +1143,8 @@ export class UI {
     const def = BUILDING_BY_ID[pl.def];
     const chk = canPlace(w, pl.def, pl.x, pl.y, pl.rot ?? 0);
     const eff = def.needs ? efficiencyAt(w, pl.def, pl.x, pl.y, pl.rot ?? 0) : null;
-    const effText = eff && chk.ok ? `${eff.label} · works at ${Math.round(eff.eff * 100)}%` : '';
-    const html = `<div class="pb-text"><b>${icon(def.id)} ${esc(def.name)}</b><small class="cost">${costHtml(def.cost,w)}</small><small${eff && chk.ok && eff.eff < 0.6 ? ' class="low"' : ''}>${chk.ok ? (effText ? esc(effText) : def.decor ? 'Tap to move · improves nearby beauty' : 'Tap to move · arrow marks door') : esc(chk.reason)}</small>${eff ? meter(eff.eff * 100, 'Site efficiency') : ''}</div>
+    const effText = eff && chk.ok ? `${eff.label} · ${Math.round(eff.eff * 100)}%` : '';
+    const html = `<div class="pb-text"><b>${icon(def.id)} ${esc(def.name)}</b><small class="cost">${costHtml(def.cost,w)}</small><small${eff && chk.ok && eff.eff < 0.6 ? ' class="low"' : ''}>${chk.ok ? (effText ? esc(effText) : def.decor ? 'Tap to move · adds beauty' : 'Tap to move · arrow is the door') : esc(chk.reason)}</small>${eff ? meter(eff.eff * 100, 'Site efficiency') : ''}</div>
       <button type="button" class="ghost rotate" data-act="place-rotate" aria-label="Rotate" title="Rotate (R)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12a7 7 0 1 1-2.05-4.95" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M18.6 3.6v4.6H14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>Rotate</button>
       <button type="button" class="ghost" data-act="place-cancel">Cancel</button>
       <button type="button" class="act" data-act="place-confirm" ${chk.ok ? '' : 'disabled'}>Place here</button>`;
@@ -1159,10 +1165,10 @@ export class UI {
       }).join('');
       return `<div class="detail"><div class="d-head"><button type="button" class="ghost back" data-act="back">← Buildings</button></div>
         <h2 class="bh">${icon(def.id, 'hico')}${esc(def.name)}</h2><p class="blurb">${def.stages ? `${esc(def.blurb)}</p><p class="prefs">Stage <b>${(b.stage ?? 0) + 1} of ${def.stages.length}</b>: ${esc(def.stages[b.stage ?? 0].label)}. Then: ${esc(def.stages.slice((b.stage ?? 0) + 1).map(x => x.label.toLowerCase()).join(', ') || 'done')}.` : 'Under construction.'}</p>
-        ${def.moodGate ? `<p class="${alive(w).filter(c => c.mood >= def.moodGate!).length ? 'prefs' : 'warnline'}">${alive(w).filter(c => c.mood >= def.moodGate!).length} of ${alive(w).length} colonists are at mood ${def.moodGate}+ and willing to work on it${laborers(w).filter(c => c.mood >= def.moodGate!).length ? `, ${laborers(w).filter(c => c.mood >= def.moodGate!).length} of them laborers` : ', but none of them are laborers'}.</p>` : ''}
-        <h3>Materials delivered</h3><ul class="thoughts">${mats || '<li><span>No materials needed</span></li>'}</ul>
-        <h3>Work</h3><p class="prefs">${Math.round(b.progress * 10) / 10} of ${siteWork(b)} builder-hours. ${builders.length ? `${builders.map(c => personLink(c)).join(', ')} on it now.` : laborers(w).length ? 'Laborers will get to it.' : 'Nobody is free. Take someone off a job to make them a laborer.'}</p>
-        <button type="button" class="ghost" data-act="review-jobs">Review laborers →</button>${this.releaseButton(w, b)}<button type="button" class="ghost danger" data-act="cancel-site" data-arg="${b.uid}">Cancel and return materials</button></div>`;
+        ${def.moodGate ? `<p class="${alive(w).filter(c => c.mood >= def.moodGate!).length ? 'prefs' : 'warnline'}">${alive(w).filter(c => c.mood >= def.moodGate!).length}/${alive(w).length} settlers at mood ${def.moodGate}+ will build it${laborers(w).filter(c => c.mood >= def.moodGate!).length ? '' : ' · none are laborers'}</p>` : ''}
+        <h3>Materials</h3><ul class="thoughts">${mats || '<li><span>No materials needed</span></li>'}</ul>
+        <h3>Work</h3><p class="prefs">${Math.floor(b.progress / siteWork(b) * 100)}% built · ${builders.length ? `${builders.map(c => personLink(c)).join(', ')} on it` : laborers(w).length ? 'waiting for a laborer' : 'no laborers free'}</p>
+        <button type="button" class="ghost" data-act="review-jobs">Settlers →</button>${this.releaseButton(w, b)}<button type="button" class="ghost danger" data-act="cancel-site" data-arg="${b.uid}">Cancel</button></div>`;
     }
     const workers = workersAt(w, b.uid);
     const recs = recipesOf(b), cur = currentRecipe(w, b);
@@ -1194,32 +1200,32 @@ export class UI {
           return `<div class="rrow${now ? ' making' : waiting ? ' waiting' : ''}${on ? '' : ' off'}">
             <div class="rmain"><span class="rorder"><button type="button" data-act="recipe-priority" data-arg="${b.uid}:${i}:-1" aria-label="Try ${esc(inputName(r.output))} earlier" ${position === 0 ? 'disabled' : ''}>${CHEVRON_UP}</button><button type="button" data-act="recipe-priority" data-arg="${b.uid}:${i}:1" aria-label="Try ${esc(inputName(r.output))} later" ${position === recs.length - 1 ? 'disabled' : ''}>${CHEVRON_DOWN}</button></span>
               <span class="rbody">${starHtml(r.stars)}${ins ? `<span class="rins">${ins}</span>${ARROW_GLYPH}` : ''}<span class="rout" title="${esc(inputName(r.output))} · ${r.make} every ${+batchHours(r).toFixed(1)} worker-hours">${icon(r.output)}${r.make > 1 ? `<b>${r.make}</b>` : ''}${now ? '<i class="rnow" aria-label="Making now"></i>' : ''}</span></span>
-              <label class="rtarget" title="Stop at this many in storage (blank: no limit)">${TARGET_GLYPH}<span>${Math.floor(w.res[r.output])}/</span><input type="number" min="0" step="1" placeholder="∞" aria-label="Stock target for ${esc(inputName(r.output))}" data-act="production-target" data-arg="${b.uid}:${r.output}" data-production-limit data-building="${b.uid}" data-output="${r.output}" value="${limit ?? ''}"></label>
+              <label class="rtarget" title="Stop at this many">${TARGET_GLYPH}<span>${Math.floor(w.res[r.output])}/</span><input type="number" min="0" step="1" placeholder="∞" aria-label="Stock target for ${esc(inputName(r.output))}" data-act="production-target" data-arg="${b.uid}:${r.output}" data-production-limit data-building="${b.uid}" data-output="${r.output}" value="${limit ?? ''}"></label>
               <button type="button" class="rcheck" role="checkbox" aria-checked="${on}" data-act="recipe-toggle" data-arg="${b.uid}:${i}" aria-label="Make ${esc(inputName(r.output))}"><span>${on ? CHECK_GLYPH : ''}</span></button></div>
             ${opts}${waiting && missing.length ? `<div class="rwait">${missing.map(k => `<span class="rno">${icon(k)}${esc(inputName(k))}</span>`).join('')}${tiles}</div>` : ''}
           </div>`;
         }).join('')}</div>`;
     const effLine = def.needs ? `<p class="prefs">Site ${Math.round(b.eff * 100)}% · ${esc(efficiencyAt(w, b.def, b.x, b.y, b.rot).label)}</p>${meter(b.eff * 100, 'Site efficiency')}` : '';
-    const inboxLine = recs.some(r => Object.keys(r.inputs).length) ? `<details data-key="buffers-${b.uid}"><summary>Workshop buffers · ${Math.ceil(Object.values(b.inbox).reduce((n,x)=>n+(x??0),0))}/${INPUT_CAPACITY} in · ${Math.ceil(Object.values(b.outbox).reduce((n,x)=>n+(x??0),0))}/${OUTBOX_CAP} out</summary><p class="prefs">${Object.entries(b.inbox).filter(([,n])=>(n??0)>=0.5).map(([r,n])=>goodHtml(r as ResourceId,Math.floor(n??0))).join(', ') || 'No inputs'} · complete batches are collected; unused inputs return to storage.</p></details>` : '';
+    const inboxLine = recs.some(r => Object.keys(r.inputs).length) ? `<details data-key="buffers-${b.uid}"><summary>Shelves · in ${Math.ceil(Object.values(b.inbox).reduce((n,x)=>n+(x??0),0))}/${INPUT_CAPACITY} · out ${Math.ceil(Object.values(b.outbox).reduce((n,x)=>n+(x??0),0))}/${OUTBOX_CAP}</summary><p class="prefs">${Object.entries(b.inbox).filter(([,n])=>(n??0)>=0.5).map(([r,n])=>goodHtml(r as ResourceId,Math.floor(n??0))).join(', ') || 'Empty'}</p></details>` : '';
     const blocked = blockedReason(w, b);
-    const remedyLine = def.patients ? `<details data-key="clinic-remedies"><summary>Remedies · ${Math.floor(w.res.tonic + w.res.poultice)} stored</summary><p class="prefs">Remedies in storage: ${w.res.tonic >= 0.5 || w.res.poultice >= 0.5 ? `${Math.floor(w.res.tonic)} tonic, ${Math.floor(w.res.poultice)} poultice. The doctor uses one up every few hours of treatment: a poultice heals faster and halves botched treatments, a tonic heals faster still and never botches.` : '<b>none</b>. An apothecary makes poultices and tonics that help the doctor.'}</p><button type="button" class="text-link" data-act="source" data-arg="remedy">Remedy sources →</button></details>` : '';
+    const remedyLine = def.patients ? `<details data-key="clinic-remedies"><summary>Remedies · ${Math.floor(w.res.tonic + w.res.poultice)} stored</summary><p class="prefs">Remedies in storage: ${w.res.tonic >= 0.5 || w.res.poultice >= 0.5 ? `${Math.floor(w.res.tonic)} tonic, ${Math.floor(w.res.poultice)} poultice. Each speeds treatment; a tonic never botches.` : '<b>none</b>. An apothecary makes them.'}</p><button type="button" class="text-link" data-act="source" data-arg="remedy">Sources →</button></details>` : '';
     const admissions = def.patients && START.clinicTriage ? clinicAdmissions(w) : null;
     const waiting = admissions ? alive(w).filter(c=>bedridden(c)&&!admissions.has(c.id)) : [];
-    const waitLine = waiting.length ? `<p class="warnline">Waiting for beds: ${waiting.map(c=>`${personLink(c)} · ${Math.round(c.illness!.severity)}`).join(', ')}</p>` : '';
-    const patients = def.patients ? `<p class="prefs">Patients: ${patientsAt(w,b).map(c=>`${personLink(c)} · ${esc(c.illness!.name)} ${Math.round(c.illness!.severity)}${c.goalReached ? '' : ' · arriving'}`).join(', ') || 'None'}</p>${START.clinicTriage ? '<p class="muted">Fatal illnesses take priority. Treatment needs a healthy doctor.</p>' : ''}` : '';
+    const waitLine = waiting.length ? `<p class="warnline">Waiting: ${waiting.map(c=>`${personLink(c)} · ${Math.round(c.illness!.severity)}`).join(', ')}</p>` : '';
+    const patients = def.patients ? `<p class="prefs">Patients: ${patientsAt(w,b).map(c=>`${personLink(c)} · ${esc(c.illness!.name)} ${Math.round(c.illness!.severity)}${c.goalReached ? '' : ' · arriving'}`).join(', ') || 'None'}</p>${START.clinicTriage ? '<p class="muted">Worst cases first.</p>' : ''}` : '';
     const larderLine = def.id === 'pavilion' ? `<h3>Larder</h3><ul class="thoughts">${Object.entries(larderOf(b)).filter(([, n]) => (n ?? 0) >= 1).map(([r, n]) => `<li>${icon(r)}<span>${Math.floor(n ?? 0)} ${esc(goodLabel(r as InputKey))}</span></li>`).join('') || '<li><span>Empty</span></li>'}</ul>${this.releaseButton(w, b)}` : '';
     const batchLine = b.batch ? `<p class="prefs">${icon(b.batch.output)} ${b.batch.make} ${esc(inputName(b.batch.output))} · ${Math.floor(b.batch.done / b.batch.make * 100)}%</p>${meter(b.batch.done / b.batch.make * 100, 'Batch progress')}` : '';
     let staff = larderLine + (blocked ? `<p class="warnline">${esc(blocked)}</p>` : '') + batchLine + effLine + inboxLine + patients + waitLine + remedyLine + (b.def === 'desk' ? this.deskLines(w) : '');
     if (def.slots) {
-      const cur = workers.map(c => `<div class="row static">${avatar(c)}<span class="who">${personLink(c,false)}<small>${def.job ? `${SKILL_NAMES[def.job]} ${Math.floor(c.skills[def.job])} · ` : ''}${def.job === c.likes ? 'loves this job' : def.job === c.dislikes ? 'hates this job' : 'doesn’t mind it'}</small></span><button type="button" class="ghost" data-act="assign" data-arg="${c.id}:none">Remove</button></div>`).join('');
+      const cur = workers.map(c => `<div class="row static">${avatar(c)}<span class="who">${personLink(c,false)}<small>${def.job ? `${SKILL_NAMES[def.job]} ${Math.floor(c.skills[def.job])} · ` : ''}${def.job === c.likes ? '♥ loves it' : def.job === c.dislikes ? '× hates it' : 'fine with it'}</small></span><button type="button" class="ghost" data-act="assign" data-arg="${c.id}:none">Remove</button></div>`).join('');
       const cand = workers.length < def.slots ? alive(w).filter(c => c.job !== b.uid).sort((a, z) => (def.job ? z.skills[def.job] - a.skills[def.job] : 0) + (Number(z.likes === def.job) - Number(a.likes === def.job)) * 2).map(c => {
         const cw = buildingByUid(w, c.job);
-        return `<div class="row static">${avatar(c)}<span class="who">${personLink(c,false)}<small>${def.job ? `${SKILL_NAMES[def.job]} ${Math.floor(c.skills[def.job])} · ` : ''}${cw ? `now at ${esc(BUILDING_BY_ID[cw.def].name)}` : 'laborer'}${c.likes === def.job ? ' · loves this' : c.dislikes === def.job ? ' · hates this' : ''}</small></span><button type="button" class="ghost" data-act="assign" data-arg="${c.id}:${b.uid}" ${bedridden(c) || c.sulking || c.errand != null ? 'disabled' : ''}>${bedridden(c) ? 'Ill' : c.sulking ? 'Sulking' : c.errand != null ? 'On errand' : 'Assign'}</button></div>`;
+        return `<div class="row static">${avatar(c)}<span class="who">${personLink(c,false)}<small>${def.job ? `${SKILL_NAMES[def.job]} ${Math.floor(c.skills[def.job])} · ` : ''}${cw ? `now at ${esc(BUILDING_BY_ID[cw.def].name)}` : 'laborer'}${c.likes === def.job ? ' · ♥' : c.dislikes === def.job ? ' · ×' : ''}</small></span><button type="button" class="ghost" data-act="assign" data-arg="${c.id}:${b.uid}" ${bedridden(c) || c.sulking || c.errand != null ? 'disabled' : ''}>${bedridden(c) ? 'Ill' : c.sulking ? 'Sulking' : c.errand != null ? 'On errand' : 'Assign'}</button></div>`;
       }).join('') : '';
       const tradeN = def.job ? alive(w).filter(o => tradeOf(w, o) === def.job).length : 0;
-      const prio = `<div class="store-set"><h3>Priority</h3><div class="segs">${([[2, 'High'], [1, 'Medium'], [0, 'Low']] as const).map(([v, l]) => `<button type="button" class="seg${workPrio(b) === v ? ' on' : ''}" data-act="work-prio" data-arg="${b.uid}:${v}" aria-pressed="${workPrio(b) === v}">${l}</button>`).join('')}</div></div>`;
-      const tradeLine = def.job ? `<p class="prefs">${icon(TRADE_ICON[def.job])} ${tradeN} ${TRADE_NAMES[def.job].toLowerCase()}${tradeN === 1 ? '' : 's'}${hasWork(w, b) ? '' : ' · no work here now'}</p>` : '';
-      staff += `${prio}${tradeLine}<h3>Workers ${workers.length}/${def.slots}</h3><div class="rows">${cur || '<p class="muted">Nobody works here.</p>'}</div>${cand ? `<h3>Assign someone</h3><p class="muted">⚒ ${laborers(w).length} laborers free · keep hands for hauling.</p><div class="rows">${cand}</div>` : ''}`;
+      const prio = `<div class="store-set"><h3>Staff first</h3><div class="segs">${([[2, 'High'], [1, 'Normal'], [0, 'Low']] as const).map(([v, l]) => `<button type="button" class="seg${workPrio(b) === v ? ' on' : ''}" data-act="work-prio" data-arg="${b.uid}:${v}" aria-pressed="${workPrio(b) === v}">${l}</button>`).join('')}</div></div>`;
+      const tradeLine = def.job && !hasWork(w, b) ? '<p class="prefs">No work here now</p>' : ''; void tradeN;
+      staff += `${prio}${tradeLine}<h3>Workers ${workers.length}/${def.slots}</h3><div class="rows">${cur || '<p class="muted">Nobody yet.</p>'}</div>${cand ? `<h3>Add someone</h3><p class="muted">${laborers(w).length} laborer${laborers(w).length === 1 ? '' : 's'} free</p><div class="rows">${cand}</div>` : ''}`;
     } else if (def.storage) {
       // what's in it first: a capacity bar split by kind of good, then a tile per good with its count, largest first
       const held = Object.values(b.stock).reduce((n, x) => n + (x ?? 0), 0);
@@ -1233,7 +1239,7 @@ export class UI {
       const items = RESOURCES.map(r => { const on = accepts(b, r.id); return `<button type="button" class="ptile${on ? ' on' : ''}" data-act="store-item" data-arg="${b.uid}:${r.id}" aria-pressed="${on}" title="${esc(r.name)}" aria-label="${on ? 'Accepting' : 'Not accepting'} ${esc(r.name)}">${icon(r.id)}</button>`; }).join('');
       staff += `<div class="store-head"><span class="store-num"><b>${Math.floor(held)}</b>/${def.storage}</span>${spoils ? `<span class="fresh bad" title="Raw food and meals spoil here">${SPOIL_GLYPH} Food spoils</span>` : def.keepsFresh ? `<span class="fresh good" title="Keeps food fresh">${FRESH_GLYPH} Keeps fresh</span>` : ''}</div>${bar}
         <div class="stiles">${tiles || '<p class="empty">Empty</p>'}</div>
-        <div class="store-set"><h3>Priority</h3><div class="segs">${([[2, 'High'], [1, 'Medium'], [0, 'Low']] as const).map(([v, l]) => `<button type="button" class="seg${storePrio(b) === v ? ' on' : ''}" data-act="store-prio" data-arg="${b.uid}:${v}" aria-pressed="${storePrio(b) === v}">${l}</button>`).join('')}</div></div>
+        <div class="store-set"><h3>Fill first</h3><div class="segs">${([[2, 'High'], [1, 'Normal'], [0, 'Low']] as const).map(([v, l]) => `<button type="button" class="seg${storePrio(b) === v ? ' on' : ''}" data-act="store-prio" data-arg="${b.uid}:${v}" aria-pressed="${storePrio(b) === v}">${l}</button>`).join('')}</div></div>
         <div class="store-set"><h3>Takes</h3><div class="segs">${preset('all', 'All')}${preset('food', 'Food')}${preset('goods', 'Goods')}</div></div>
         <details data-key="storage-items-${b.uid}"${mode === 'custom' ? ' open' : ''}><summary>Pick items${mode === 'custom' ? ` · ${b.allow!.length}` : ''}</summary><div class="ptiles">${items}</div></details>`;
     } else if (def.beds) {
@@ -1241,19 +1247,19 @@ export class UI {
       staff += `<p class="prefs">Sleeps ${def.beds}${sleepers ? `: ${sleepers}` : ''}.</p>`;
     }
     return `<div class="detail"><div class="d-head"><button type="button" class="ghost back" data-act="back">← Buildings</button></div>
-      <h2 class="bh">${icon(def.id, 'hico')}${esc(def.name)}${snowChip(def.id)}</h2><p class="blurb">${esc(def.blurb)}</p>${pauseRow(w, b)}${recipe}${staff}</div>`;
+      <h2 class="bh">${icon(def.id, 'hico')}${esc(def.name)}${snowChip(def.id)}</h2><p class="blurb">${esc(def.blurb)}</p>${pauseRow(w, b)}${staff}${recipe}</div>`;
   }
 
   private deskLines(w: World) {
     const r = w.research; if (!r) return '';
     const cur = r.current ? RESEARCH_BY_ID[r.current] : undefined;
     const done = r.done.map(id => RESEARCH_BY_ID[id].name).join(', ');
-    if (!cur) return `<button type="button" class="ghost" data-act="research-open">${icon('desk')} Research tree →</button>`;
+    if (!cur) return `<button type="button" class="ghost" data-act="research-open">${icon('desk')} Research →</button>`;
     const need = researchStillNeeds(w);
     const goods = Object.entries(cur.cost).map(([k, n]) => { const left = need[k as InputKey] ?? 0; const nm = inputName(k as InputKey); return `<li><button type="button" class="text-link" data-act="source" data-arg="${k}">${icon(k)}${esc(nm.charAt(0).toUpperCase() + nm.slice(1))} →</button><b>${Math.floor((n ?? 0) - left)} / ${n}</b></li>`; }).join('');
     return `<h3>Studying ${esc(cur.name)}</h3><p class="prefs">${esc(cur.desc)} ${cur.unlocks.length ? `Unlocks <b>${esc(cur.unlocks.map(u => BUILDING_BY_ID[u].name.toLowerCase()).join(' and '))}</b>.` : `<b>${esc(cur.effect ?? '')}</b>`}</p>
       <ul class="thoughts">${goods}<li><span>Study</span><b>${Math.floor(r.progress)} / ${cur.hours} hours</b></li></ul>
-      <button type="button" class="ghost" data-act="research-open">${icon('desk')} Research tree →</button>`;
+      <button type="button" class="ghost" data-act="research-open">${icon('desk')} Research →</button>`;
   }
 
   /** the research screen: what's being studied, then the basics and each branch as tiles; pick one to see it and study it now */
@@ -1342,14 +1348,14 @@ export class UI {
           if (!this.celebrationStarted.has(d)) this.celebrationStarted.set(d, performance.now());
           html = charterCompletionCard(w, d); break;
         case 'charter': html = this.cards(d.tier === 1 ? 'Your first charter' : d.tier === 3 ? 'The final charter' : `Charter ${d.tier} of 3`,
-          d.tier === 3 ? 'Finish one of these to win.' : `${d.tier === 1 ? 'Complete three charters to establish your town. ' : ''}Each pays ${charterPreview(w, d.options[0]).rewards[0]}, eases strain ${Math.round(START.relief.charter * 100)}% and brings a cornerstone.`,
+          d.tier === 3 ? 'Finish one to win.' : `Reward: ${charterPreview(w, d.options[0]).rewards[0]} · strain −${Math.round(START.relief.charter * 100)}% · a cornerstone`,
           d.options.map(id => this.charterOption(w, id))); break;
         case 'research': {
           const open = basicsDone(w) >= BRANCHES_AFTER;
-          html = this.cards(w.research?.done.length ? 'What next for the scholar?' : 'Choose research',
-          !w.research?.done.length ? 'Staff the research desk to study.'
-            : open ? 'Choose a project for your production chains.'
-            : `Specializations open after ${BRANCHES_AFTER} basics.`,
+          html = this.cards('Research',
+          !w.research?.done.length ? 'Pick what to study first.'
+            : open ? 'Pick a project.'
+            : `Branches open after ${BRANCHES_AFTER} basics.`,
           d.options.map(id => { const r = RESEARCH_BY_ID[id]; return { title: r.name, body: `${esc(r.desc)}\n${r.unlocks.length ? `Unlocks: ${r.unlocks.map(u => `<span class="gd">${icon(u)}${esc(BUILDING_BY_ID[u].name)}</span>`).join(', ')}` : `<b>${esc(r.effect ?? '')}</b>`}`, tag: `${r.branch ? `${esc(r.branch)} · ` : 'Basics · '}${costHtml(r.cost)} · ${r.hours}h` }; }));
           break;
         }
@@ -1361,29 +1367,29 @@ export class UI {
           const charter = charterDef(w.charter);
           const notes = (id: string) => {
             const def = BUILDING_BY_ID[id], out: string[] = [];
-            if (charter && charterHelpers(charter.id).includes(id)) out.push(`◆ Charter: ${charter.name}`);
-            if (def.cost.fine && stockOf(w, 'fine') < def.cost.fine && !['sawmill', 'kiln', 'carpenter'].some(m => w.owned.includes(m))) out.push('⚠ Needs a materials producer');
+            if (charter && charterHelpers(charter.id).includes(id)) out.push('◆ Helps the charter');
+            if (def.cost.fine && stockOf(w, 'fine') < def.cost.fine && !['sawmill', 'kiln', 'carpenter'].some(m => w.owned.includes(m))) out.push('⚠ Needs materials');
             return out.length ? `\n${out.map(esc).join('\n')}` : '';
           };
-          html = this.cards('A new blueprint', 'Unlock one building.',
+          html = this.cards('A new blueprint', 'Pick one building to unlock.',
             d.options.map(id => { const b = BUILDING_BY_ID[id]; const rl = recipeLines(id); return { title: b.name, icon: id, body: `${rl || esc(b.blurb)}${notes(id)}`, tag: `Costs ${costHtml(b.cost)}${b.slots ? ` · ${b.slots} worker${b.slots > 1 ? 's' : ''}` : ''}` }; }),
             undefined,
-            `<button type="button" class="ghost skip" data-act="reroll" ${can ? '' : 'disabled'}>Reroll for ${cost} gold${can ? '' : ` (you have ${Math.floor(w.gold)})`}</button><p class="muted reroll-note">+${REROLL_STEP} gold per reroll.</p>`);
+            `<button type="button" class="ghost skip" data-act="reroll" title="Each reroll costs ${REROLL_STEP} more" ${can ? '' : 'disabled'}>Reroll · ${cost} gold</button>`);
           break;
         }
-        case 'perk': html = this.cards(d.why === 'season' ? `${SEASON_NAMES[seasonOf(w).season]}: a new cornerstone` : 'The Crown grants a cornerstone',
-          'Choose one permanent bonus.',
+        case 'perk': html = this.cards('A cornerstone',
+          'One permanent bonus.',
           d.options.map(id => this.cornerstoneOption(id))); break;
         case 'trade': html = this.tradeCard(w); break;
         case 'recruit': {
-          const lede = `<p class="lede">⌂ ${beds(w)} beds · ${alive(w).length} settlers${beds(w) <= alive(w).length ? ' · ⚠ Another bed needed' : ''}</p>`;
+          const lede = `<p class="lede">⌂ ${beds(w)} beds · ${alive(w).length} settlers${beds(w) <= alive(w).length ? ' · ⚠ Needs a bed' : ''}</p>`;
           const body = `<div class="opts">${d.options.map((c, i) => recruitA(w, c, i)).join('')}</div>`;
           html = `<div class="card-wrap"><p class="eyebrow">Choose one</p><h2>New settlers</h2>${lede}${body}<button type="button" class="ghost skip" data-act="resolve" data-arg="99">Send all away</button></div>`; break;
         }
         case 'errand': { const e = w.errands.find(x => x.id === d.errandId); if (e) html = this.errandPicker(w, e, true); break; }
         case 'event': {
           const ev = EVENTS.find(e => e.id === d.eventId)!;
-          html = `<div class="card-wrap event ${ev.tier}"><p class="eyebrow">${ev.tier === 'major' ? 'Trouble' : 'Something has happened'}</p><h2>${esc(ev.title)}</h2><p class="lede">${esc(ev.text)}</p>
+          html = `<div class="card-wrap event ${ev.tier}"><p class="eyebrow">${ev.tier === 'major' ? 'Trouble' : 'Event'}</p><h2>${esc(ev.title)}</h2><p class="lede">${esc(ev.text)}</p>
             <div class="opts">${ev.options.map((o, i) => this.eventOption(w, o, i)).join('')}</div></div>`;
           break;
         }
@@ -1401,7 +1407,6 @@ export class UI {
     if (!html && this.help) html = this.helpCard(w);
     if (!html && this.strainOpen) html = this.strainCard(w);
     if (!html && this.picking != null) { const e = w.errands.find(x => x.id === this.picking); if (e) html = this.errandPicker(w, e, false); else this.picking = null; }
-    if (html && w.status === 'playing') html = html.replace('<p class="eyebrow">', '<p class="eyebrow">Ⅱ Paused · ');
     const guided = html && d ? this.guideStep(w) : null;
     if (guided?.modal && guided.text) html = html.replace('</h2>', `</h2><p class="guide-line">${esc(guided.text)}</p>`);
     // a decision can be set aside to look at the colony: one button hides the whole card, and a bar brings it back
@@ -1427,7 +1432,7 @@ export class UI {
       const a = document.activeElement as HTMLElement;
       this.returnFocus = a?.dataset.act ? { act: a.dataset.act, arg: a.dataset.arg ?? '' } : null;
     }
-    if (force || html !== this.lastModal) { replaceMarkup(el, html, !changedDialog); this.lastModal = html; }
+    if (force || html !== this.lastModal) { replaceMarkup(el, html, !changedDialog); this.lastModal = html; if (changedDialog && html) el.querySelector('.card-wrap')?.classList.add('enter'); }
     el.hidden = !html;
     const scene = el.querySelector<SVGElement>('.cc-scene');
     if (scene && w.status === 'won') {
@@ -1467,7 +1472,7 @@ export class UI {
     const waiting = new Map<string, string>();
     for (const b of built(w)) if (recipesOf(b).length && workersAt(w, b.uid).length) for (const { r, i } of orderedRecipes(b)) if (recipeOn(b, i))
       for (const [k, n] of Object.entries(r.take) as [InputKey, number][]) { const ms = optionsOf(b, k); if (ms.reduce((m, x) => m + w.res[x] + (b.inbox[x] ?? 0), 0) < n) for (const x of ms) if (!waiting.has(x)) waiting.set(x, b.def); }
-    const needTag = (r: string) => charter.has(r) ? `<i class="tneed" title="Your charter counts these" aria-label="charter">${STAR_GLYPH}</i>` : waiting.has(r) ? `<i class="tneed" title="${esc(BUILDING_BY_ID[waiting.get(r)!].name)} is waiting for this">${icon(waiting.get(r)!)}</i>` : '';
+    const needTag = (r: string) => charter.has(r) ? `<i class="tneed" title="Charter" aria-label="charter">${STAR_GLYPH}</i>` : waiting.has(r) ? `<i class="tneed" title="${esc(BUILDING_BY_ID[waiting.get(r)!].name)} is waiting for this">${icon(waiting.get(r)!)}</i>` : '';
     const price = (p: number) => `<span class="tprice">${Number.isInteger(p) ? p : p.toFixed(1)}${icon('gold')}</span>`;
     const step = (side: 'buy' | 'sell', r: string, q: number, max: number) => `<span class="tstep"><button type="button" data-act="tq" data-arg="${side}:${r}:-1" aria-label="One fewer" ${q ? '' : 'disabled'}>−</button><b aria-label="${q} in the order">${q}</b><button type="button" data-act="tq" data-arg="${side}:${r}:1" ${q < max ? '' : 'disabled'}>+1</button><button type="button" data-act="tq" data-arg="${side}:${r}:5" ${q < max ? '' : 'disabled'}>+5</button></span>`;
     const sum = (q: number, g: number, side: 'buy' | 'sell') => `<span class="tsum ${side}">${q ? `${side === 'buy' ? '−' : '+'}${g}` : ''}</span>`;
@@ -1481,7 +1486,7 @@ export class UI {
     }).join('');
     const mine = RESOURCES.filter(x => w.res[x.id] >= 1 && sellPrice(w, x.id) > 0).sort((a, b) => sellPrice(w, a.id) - sellPrice(w, b.id) || a.name.localeCompare(b.name)).map(x => {
       const p = sellPrice(w, x.id), sold = t.sold[x.id] ?? 0, max = saleQuantity(cap, Math.floor(w.res[x.id]), cap - sold), q = Math.min(o.sell[x.id] ?? 0, max);
-      return `<div class="trow${charter.has(x.id) || waiting.has(x.id) ? ' need' : ''}"><span class="tico">${icon(x.id)}</span><span class="tname"><b><span class="tn">${esc(x.name)}</span>${needTag(x.id)}</b><small><span title="You have">${BOX_GLYPH}${Math.floor(w.res[x.id])}</span><span title="Sold this visit, of the most they buy">${sold}/${cap}</span></small></span>${price(p)}${step('sell', x.id, q, max)}${sum(q, Math.floor(q * p + 1e-9), 'sell')}</div>`;
+      return `<div class="trow${charter.has(x.id) || waiting.has(x.id) ? ' need' : ''}"><span class="tico">${icon(x.id)}</span><span class="tname"><b><span class="tn">${esc(x.name)}</span>${needTag(x.id)}</b><small><span title="You have">${BOX_GLYPH}${Math.floor(w.res[x.id])}</span><span title="Sold / most they buy">${sold}/${cap}</span></small></span>${price(p)}${step('sell', x.id, q, max)}${sum(q, Math.floor(q * p + 1e-9), 'sell')}</div>`;
     }).join('');
     const tot = this.orderTotals(w);
     const after = gold - tot.out + tot.in, any = Object.keys(o.buy).length + Object.keys(o.sell).length + o.bps.length > 0;
@@ -1493,7 +1498,7 @@ export class UI {
       <h3 class="group">Sell <span>up to ${cap} each</span></h3><div class="tlist">${mine || '<p class="empty">Nothing this trader wants</p>'}</div>
       <div class="ttotal${after < 0 ? ' short' : ''}"><span class="tt-l"><span class="tt-f">${tot.out ? `<b class="buy">−${tot.out}</b>` : ''}${tot.in ? `<b class="sell">+${tot.in}</b>` : ''}</span><span class="tt-g">${icon('gold')}<b>${gold}</b>${ARROW_GLYPH}<b class="after">${after}</b></span></span>
         <button type="button" class="act" data-act="trade-go" ${any && after >= 0 ? '' : 'disabled'}>Trade</button></div>
-      <button type="button" class="ghost tdone" data-act="resolve" data-arg="0">Done</button></div>`;
+      <button type="button" class="ghost tdone" data-act="resolve" data-arg="0">Leave</button></div>`;
   }
 
   /** gold the order spends and earns, as the caravan would count it */
@@ -1574,7 +1579,7 @@ export class UI {
     if (!runs.length) return '';
     const wins = runs.filter(r => r.result === 'won');
     const best = wins.length ? Math.min(...wins.map(r => r.day)) : null;
-    return `<p class="terms">Your ledger: ${runs.length} run${runs.length > 1 ? 's' : ''}, ${wins.length} won${best != null ? `, fastest win on day ${best}` : ''}.</p>`;
+    return `<p class="terms">Your runs: ${runs.length} run${runs.length > 1 ? 's' : ''}, ${wins.length} won${best != null ? `, fastest win on day ${best}` : ''}.</p>`;
   }
 }
 
@@ -1585,36 +1590,33 @@ function storeLabel(b: Building) {
   return `${b.allow.length} kinds`;
 }
 
-function moodLedger(w: World, c: Colonist) {
-  const wear = c.thoughts.filter(t => t.label.startsWith('The frontier')).reduce((n, t) => n + t.value, 0);
-  const good = c.thoughts.filter(t => t.value > 0).reduce((n, t) => n + t.value, 0);
-  const bad = c.thoughts.filter(t => t.value < 0 && !t.label.startsWith('The frontier')).reduce((n, t) => n + t.value, 0);
-  const scale = Math.max(40, good, -bad, -wear);
-  const row = (label: string, v: number, cls: string) => `<div class="lg-row ${cls}"><span>${label}</span><i><b style="width:${Math.min(100, Math.abs(v) / scale * 100)}%"></b></i><em>${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}</em></div>`;
-  return `<div class="ledger">${row('Good things', good, 'lg-good')}${row('Gripes', bad, 'lg-bad')}${row('Frontier wear', wear, 'lg-wear')}
-    <p class="lg-sum">50 ${good >= 0 ? '+' : '−'} ${Math.abs(Math.round(good))} − ${Math.abs(Math.round(bad))} − ${Math.abs(Math.round(wear))} → heading to <b>${Math.round(c.moodTarget)}</b></p>${comfortLine(w, c)}</div>`;
-}
 /** when the next blueprint draft comes, with earned drafts: at each third of the charter's progress */
 function draftLine(steps: ReturnType<typeof draftSteps>) {
   if (!steps) return '';
   const third = (x: number) => (x < 0.5 ? '⅓' : '⅔');
-  return `<p class="draft-next" title="Blueprint drafts are earned: one when a charter is picked, and one at each third of its progress.">${steps.nextAt != null ? `Next blueprint draft at ${third(steps.nextAt)} of the charter` : 'Both of this charter’s blueprint drafts are earned · the next comes with the next charter'}</p>`;
+  return `<p class="draft-next" title="A new blueprint at each third of a charter">${steps.nextAt != null ? `Next blueprint at ${third(steps.nextAt)}` : 'Next blueprint with the next charter'}</p>`;
 }
 /** the comforts that ease the frontier's wear: which this colonist has, and how much they take off */
 function comfortLine(w: World, c: Colonist) {
   const ks = comfortsOf(w, c), n = ks.filter(k => k.met).length;
-  return `<p class="comforts" title="Each comfort eases the frontier's wear on this colonist by ${Math.round(START.comforts.ease * 100)}%.">Comforts ${n}/${ks.length} · wear eased ${Math.round(n * START.comforts.ease * 100)}%: ${ks.map(k => `<span class="${k.met ? 'ok' : 'miss'}">${k.met ? '✓' : '✗'} ${k.label}</span>`).join(' ')}</p>`;
+  return `<p class="comforts" title="Each comfort cuts strain on them by ${Math.round(START.comforts.ease * 100)}%">Comforts ${n}/${ks.length}: ${ks.map(k => `<span class="${k.met ? 'ok' : 'miss'}">${k.met ? '✓' : '✗'} ${k.label}</span>`).join(' ')}</p>`;
 }
 
-/** the colony's biggest complaints and warnings, read off the same things the player can see */
-/** the concern banner: how many, and the most urgent one with its numbers and its fix */
-function concernCards(w: World) {
-  const ui = currentUI; if (!ui) return '';
-  const all = ui.rankedIssues(w); if (!all.length) return '';
-  const top = all[0], title = top.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase());
-  return `<div class="issue-summary ${top.level}"><button type="button" class="is-open" data-act="tab" data-arg="issues" aria-label="${all.length} concerns; the top one: ${esc(title)}"><span class="is-count">${TAB_GLYPH.issues}${all.length}</span><span class="idot"></span><span class="is-title">${esc(title)}</span><span class="ifacts">${concernFacts(w, top)}</span></button>${ui.fixButtonFor(w, top)}</div>`;
-}
 let currentUI: UI | null = null;
+const MOOD_GLYPH_ID = '__mood';
+/** a concern as a short alert: an icon and two or three words */
+const ALERT: Record<string, [string, string]> = {
+  hungry: ['rawFood', 'Hungry'], raw: ['meal', 'Raw food'], taste: ['meal', 'Bland food'], table: ['dining', 'No table'], filthy: ['dining', 'Dirty hall'],
+  bored: ['tavern', 'Bored'], ale: ['drink', 'No drinks'], winter: ['wood', 'Winter stores'], coldhomes: ['leanto', 'Cold homes'], beds: ['leanto', 'No bed'],
+  vain: ['cottage', 'Wants a cottage'], ugly: ['flowerbed', 'Ugly'], sick: ['clinic', 'Sick'], cold: ['hearth', 'Hearth out'], hated: ['woodcutter', 'Hates job'],
+  coworkers: ['woodcutter', 'Feud'], desk: ['desk', 'Desk empty'], storage: ['stockpile', 'Storage full'], spoiling: ['stockpile', 'Food spoiling'],
+  planks: ['fine', 'No materials'], wood: ['wood', 'Low wood'], foodflow: ['rawFood', 'Food falling'], woodflow: ['wood', 'Wood falling'],
+  stretched: ['stockpile', 'Laborers busy'], slack: ['stockpile', 'Laborers idle'], leaving: ['leanto', 'May leave'], moodcharter: [MOOD_GLYPH_ID, 'Mood too low'],
+};
+function alertLabel(c: { id: string; title: string }) {
+  const a = ALERT[c.id];
+  return a ? `${a[0] === MOOD_GLYPH_ID ? MOOD_GLYPH : icon(a[0])}${esc(a[1])}` : esc(c.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase()));
+}
 /** the numbers behind a concern, as icons: what's in store, who's working, how long it lasts */
 function concernFacts(w: World, c: Ranked) {
   const fact = (ico: string, text: string, bad = false) => `<span class="ifact${bad ? ' bad' : ''}">${ico}${text}</span>`;
@@ -1655,7 +1657,7 @@ function flowLink(label: string, key: InputKey) {
 function accountCard(a: Account, ico: InputKey, selected: boolean) {
   const max = Math.max(1, ...a.lines.map(l => Math.abs(l.perDay)));
   const rows = a.lines.map(l => `<div class="lg-row ${l.perDay >= 0 ? 'lg-good' : 'lg-bad'}">${flowLink(l.label,ico)}<i><b style="width:${Math.abs(l.perDay) / max * 100}%"></b></i><em>${num(l.perDay)}</em></div>`).join('');
-  const verdict = a.daysLeft != null ? `<b class="neg">${num(a.net)} a day</b> · ${Math.floor(a.stock)} on hand lasts about ${a.daysLeft < 1 ? 'less than a day' : `${Math.floor(a.daysLeft)} day${Math.floor(a.daysLeft) === 1 ? '' : 's'}`}` : `<b class="${a.net >= 0 ? 'pos' : ''}">${num(a.net)} a day</b> · ${Math.floor(a.stock)} on hand`;
+  const verdict = a.daysLeft != null ? `<b class="neg">${num(a.net)}/day</b> · ${Math.floor(a.stock)} · lasts ${a.daysLeft < 1 ? '<1' : Math.floor(a.daysLeft)}d` : `<b class="${a.net >= 0 ? 'pos' : ''}">${num(a.net)}/day</b> · ${Math.floor(a.stock)}`;
   return `<details class="acct" data-key="account-${ico}" ${selected ? 'open' : ''}><summary id="account-${ico}" class="acct-head"><h4>${icon(ico)}${a.name}</h4><span>${verdict}</span></summary><div class="actions"><button type="button" class="ghost" data-act="source" data-arg="${ico}">Sources →</button>${ico === 'meal' ? '<button type="button" class="ghost" data-act="food-rules">Food rules →</button>' : ''}</div>${rows || '<p class="muted">Nothing moved in the last day.</p>'}</details>`;
 }
 function ledger(w: World, selected: InputKey | 'gold' | null = null) {
@@ -1665,30 +1667,38 @@ function ledger(w: World, selected: InputKey | 'gold' | null = null) {
   const resourceDetail = selectedGood ? `<div id="resource-${selectedGood.id}" class="acct"><h3>${icon(selectedGood.id)} ${selectedGood.name} · ${Math.floor(w.res[selectedGood.id])}</h3><div class="actions"><button type="button" class="ghost" data-act="source" data-arg="${selectedGood.id}">Sources →</button><button type="button" class="ghost" data-act="workplaces" data-arg="stockpile,storehouse">Storage →</button>${FOODS.includes(selectedGood.id) || CATEGORIES.drink.members.includes(selectedGood.id) ? '<button type="button" class="ghost" data-act="food-rules">Food rules →</button>' : ''}</div></div>` : '';
   const show = (a: Account) => a.lines.length > 0 || a.stock >= 1;
   const accounts: [Account, InputKey][] = [[e.food, 'meal'], [e.wood, 'wood'], ...([[e.planks, 'planks'], [e.drinks, 'drink'], [e.remedies, 'remedy']] as [Account, InputKey][]).filter(([a]) => show(a))];
-  const jobs = e.jobs.sort((a, z) => (z.slots - z.workers) - (a.slots - a.workers)).map(j => {
-    const open = j.slots - j.workers;
-    return `<button type="button" class="job-row" data-act="workplaces" data-arg="${j.def}"><span><b>${icon(j.def)} ${esc(j.name)}</b><small>${j.workers}/${j.slots} working${open && j.best ? ` · best free hand: ${esc(first(j.best.c))} (${esc(SKILL_NAMES[j.job].toLowerCase())} ${j.best.skill}${j.best.c.likes === j.job ? ', loves it' : ''})` : ''}</small></span>${open ? `<em class="open">${open} open</em>` : '<em>full</em>'}</button>`;
-  }).join('');
+  const goldIn = (k: string) => Math.round(w.flows[`gold:+${k}`] ?? 0), goldOut = Object.entries(w.flows).filter(([k]) => k.startsWith('gold:-')).reduce((n, [, v]) => n + v, 0);
+  const goldLine = ['rent', 'stipend', 'sell'].map(k => `${k === 'sell' ? 'sales' : k === 'stipend' ? 'Crown' : k} ${goldIn(k)}`).join(' · ');
+  return `<div id="account-gold" class="acct gold-acct"><div class="acct-head"><b>${icon('gold')}Gold</b><span>${Math.floor(w.gold)} · ${goldLine} · spent ${Math.round(goldOut)}</span></div></div>
+    ${w.perks.length ? `<details data-key="cornerstones"><summary>Cornerstones · ${w.perks.length}</summary><ul class="stones">${w.perks.map(p => `<li>${icon(CORNERSTONE_ICON[p] ?? 'cornerstone')}<span><b>${esc(PERK_BY_ID[p].name)}</b><small>${esc(PERK_BY_ID[p].desc)}${PERK_BY_ID[p].cost ? ` ${esc(PERK_BY_ID[p].cost!)}` : ''}</small></span></li>`).join('')}</ul></details>` : ''}
+    ${categoryDetail}${resourceDetail}${accounts.map(([a, k]) => accountCard(a, k, selected === k || !!selected && (membersOf(k).includes(selected as ResourceId) || k === 'meal' && FOODS.includes(selected as ResourceId)))).join('')}
+`;
+}
+/** how the laborers spend their day: hauling, building, cleaning, eating, idle */
+function laborBlock(w: World) {
+  const e = economy(w);
   const lt = e.laborTime;
   const pct = (k: string) => Math.round((lt[k] ?? 0) * 100);
   // share of their non-meal hours spent hauling, building or cleaning
   const busy = Math.round((pct('hauling') + pct('building') + pct('cleaning')) / Math.max(1, 100 - pct('eating') - pct('sick')) * 100);
-  const laborNote = !e.laborers.length ? 'Everyone has a job, so nobody is hauling, building or cleaning.'
-    : busy >= 75 ? 'Laborers are busy most of the day. Taking one for a job will slow hauling and building.'
-    : pct('idle') >= 20 ? 'Laborers have spare time. An empty job slot would put it to use.'
-    : 'Laborers have a little slack.';
+  const laborNote = !e.laborers.length ? 'No laborers: nobody hauls or builds.'
+    : busy >= 75 ? 'Busy most of the day.'
+    : pct('idle') >= 20 ? 'Time to spare.'
+    : 'A little slack.';
   const segs = ['hauling', 'building', 'cleaning', 'eating', 'idle'].map(k => `<b class="lt-${k}" style="width:${pct(k)}%"></b>`).join('');
-  const goldIn = (k: string) => Math.round(w.flows[`gold:+${k}`] ?? 0), goldOut = Object.entries(w.flows).filter(([k]) => k.startsWith('gold:-')).reduce((n, [, v]) => n + v, 0);
-  const goldLine = ['rent', 'stipend', 'sell'].map(k => `${k === 'sell' ? 'selling' : k} ${goldIn(k)}`).join(' · ');
-  return `<p class="muted hint">The last 24 hours, scaled to a full day.</p>
-    <div id="account-gold" class="acct gold-acct"><div class="acct-head"><b>${icon('gold')}Gold</b><span>${Math.floor(w.gold)} · this run: ${goldLine} · spent ${Math.round(goldOut)}</span></div></div>
-    ${w.perks.length ? `<details data-key="cornerstones"><summary>Cornerstones · ${w.perks.length}</summary><ul class="stones">${w.perks.map(p => `<li>${icon(CORNERSTONE_ICON[p] ?? 'cornerstone')}<span><b>${esc(PERK_BY_ID[p].name)}</b><small>${esc(PERK_BY_ID[p].desc)}${PERK_BY_ID[p].cost ? ` ${esc(PERK_BY_ID[p].cost!)}` : ''}</small></span></li>`).join('')}</ul></details>` : ''}
-    <details data-key="gold-help"><summary>Gold sources</summary><p>Seasonal rent · Crown stipends · events · caravan sales</p></details>${categoryDetail}${resourceDetail}${accounts.map(([a, k]) => accountCard(a, k, selected === k || !!selected && (membersOf(k).includes(selected as ResourceId) || k === 'meal' && FOODS.includes(selected as ResourceId)))).join('')}
-    <h3>Jobs</h3><div class="joblist">${jobs || '<p class="muted">No workplaces yet.</p>'}</div>
-    <h3 id="ledger-laborers">Laborers <span class="muted">· ${e.laborers.length}</span></h3>
+  return `<h3 id="laborers">Laborers <span class="muted">· ${e.laborers.length}</span></h3>
     <div class="lt-bar">${segs}</div>
     <p class="lt-key">${['hauling', 'building', 'cleaning', 'eating', 'idle'].map(k => `<span class="lt-${k}"><i></i>${k} ${pct(k)}%</span>`).join('')}</p>
     <p class="prefs">${laborNote}</p>`;
+}
+
+/** which foods and drinks settlers may use; the rest are kept back for charters and feasts */
+function foodRules(w: World) {
+  return `<details data-key="food-rules"><summary id="food-rules">Food rules · ${w.forbidden.length} kept back</summary><p class="muted hint">Kept-back food and drink stay in storage for charters and feasts.</p>
+      <div class="foodrules">${([...FOODS, ...CATEGORIES.drink.members] as ResourceId[]).map(f => {
+        const on = !w.forbidden.includes(f), drink = CATEGORIES.drink.members.includes(f);
+        return `<button type="button" class="rule${on ? ' on' : ''}" data-act="food" data-arg="${f}" aria-label="${on ? 'Keep back' : drink ? 'Allow drinking' : 'Allow eating'} ${RESOURCES.find(r=>r.id === f)!.name}" aria-pressed="${on}">${icon(f)}${RESOURCES.find(r => r.id === f)!.name}<small>${on ? (drink ? '✓ Drink' : '✓ Eat') : '◇ Kept back'} · ${Math.floor(w.res[f])}</small></button>`;
+      }).join('')}</div></details>`;
 }
 
 // ---------- the work grid ----------
@@ -1729,9 +1739,8 @@ function breakingBanner(w: World, c: Colonist) {
   if (insp) return `<p class="banner good">★ Inspired for ${Math.ceil((c.inspiredUntil! - w.hour))}h: ${insp === 'speed' ? 'working 50% faster' : 'every batch they finish makes one extra'}.</p>`;
   if (c.sulking) return `<p class="banner bad">${esc(BREAK_LABEL[c.breakKind ?? 'sulk'] ?? 'Sulking')} until about ${String(Math.floor((c.breakUntil ?? w.hour) % 24)).padStart(2, '0')}:00.</p>`;
   if (c.mood >= GRUMBLE) return '';
-  const worst = c.thoughts.filter(t => t.value < 0).sort((a, b) => a.value - b.value).slice(0, 3);
-  const next = c.mood < BREAKING ? `Close to breaking: below ${breakPoint(c)} they'll ${BREAK_VERB[breakKindFor(w, c)]}.` : 'Grumbling: working slower, and dragging housemates and coworkers down.';
-  return `<div class="banner ${c.mood < BREAKING ? 'bad' : 'warn'}"><p>${esc(next)}</p><ul>${worst.map(t => `<li>${esc(t.label)} <b>${t.value}</b></li>`).join('')}</ul></div>`;
+  const next = c.mood < BREAKING ? `Near breaking · below ${breakPoint(c)} they'll ${BREAK_VERB[breakKindFor(w, c)]}` : 'Grumbling · works slower, sours others';
+  return `<p class="banner ${c.mood < BREAKING ? 'bad' : 'warn'}">${esc(next)}</p>`;
 }
 const BREAK_VERB: Record<string, string> = { sulk: 'sulk and refuse to work', binge: 'binge on the best meals in store', bender: 'drink the colony dry and be laid up', wander: 'storm off into the woods', brawl: 'pick a fight with whoever they like least', smash: 'smash up their workshop' };
 
@@ -1749,7 +1758,7 @@ function seasonEffects(w: World, season: Season, heading: string) {
     .map(r => `<li><span>${icon(r.id)} ${esc(BUILDING_BY_ID[r.id].name)}</span><b class="${r.y < 1 ? 'neg' : 'pos'}">${r.y === 0 ? 'stops' : `${Math.round(r.y * 100)}%`}</b></li>`);
   if (season === 'winter') {
     rows.push(`<li><span>${icon('wood')} Homes and the hearth burn wood</span><b class="neg">~${Math.round(winterFuelPerDay(w, seasonOf(w).season !== 'winter'))}/day</b></li>`);
-    rows.push(`<li><span>Cold homes bring chills and a mood penalty</span><b class="neg">❄</b></li>`);
+    rows.push(`<li><span>Cold homes: chills, lower mood</span><b class="neg">❄</b></li>`);
     rows.push(`<li><span>${icon('caravan')} The caravan stays away</span><b class="neg">✗</b></li>`);
   }
   const build = START.seasons.build[season]; if (build && build !== 1) rows.push(`<li><span>Building</span><b class="neg">${Math.round(build * 100)}%</b></li>`);
@@ -1761,6 +1770,6 @@ function pauseRow(w: World, b: Building) {
   const def = BUILDING_BY_ID[b.def];
   if (!def.slots || !def.job) return '';
   const dormant = seasonYield(w, def.id) <= 0;
-  return `<div class="pause-row">${dormant ? `<span class="snow">❄ Dormant for the season</span>` : b.paused ? '<span class="paused">Paused: nobody works here</span>' : ''}
-    <button type="button" class="ghost" data-act="pause" data-arg="${b.uid}:${b.paused ? 0 : 1}">${b.paused ? 'Resume work' : 'Pause work here'}</button></div>`;
+  return `<div class="pause-row">${dormant ? `<span class="snow">❄ Closed this season</span>` : b.paused ? '<span class="paused">Paused</span>' : ''}
+    <button type="button" class="ghost" data-act="pause" data-arg="${b.uid}:${b.paused ? 0 : 1}">${b.paused ? 'Resume' : 'Pause'}</button></div>`;
 }

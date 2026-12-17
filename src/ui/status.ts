@@ -6,7 +6,7 @@ export function buildingStatus(w: World, b: Building): { label: string; warning:
   const d = BUILDING_BY_ID[b.def];
   if (!b.built) return { label: 'Under construction', warning: false };
   if (b.paused) return { label: 'Paused', warning: false };
-  if (d.slots && seasonYield(w, d.id) <= 0) return { label: 'Dormant for the season', warning: false };
+  if (d.slots && seasonYield(w, d.id) <= 0) return { label: 'Closed this season', warning: false };
   if (b.def === 'desk' && w.research && !w.research.current && !researchLeft(w).length) return { label: 'Research complete', warning: false };
   const reason = blockedReason(w, b);
   if (reason && recipesOf(b).length && !currentRecipe(w,b) && enabledRecipes(b).length) return { label: 'Stock target met', warning: false };

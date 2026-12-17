@@ -914,7 +914,7 @@ function newBuilding(w: World, def: string, x: number, y: number, isBuilt: boole
 export function createWorld(seed: number, options: { colonists?: number; startDate?: { season: Season; day: number } } = {}): World {
   const sc = { ...START, colonists: options.colonists ?? START.colonists };
   const startDate = { ...(options.startDate ?? START.seasons.start) };
-  if (!Number.isInteger(sc.colonists) || sc.colonists < 1) throw new Error('Starting colonists must be a positive integer.');
+  if (!Number.isInteger(sc.colonists) || sc.colonists < 1) throw new Error('Starting settlers must be a positive integer.');
   if (!SEASONS.includes(startDate.season) || !Number.isInteger(startDate.day) || startDate.day < 1 || startDate.day > START.seasons.days) throw new Error('Invalid starting season or day.');
   const w: World = {
     recipeBatching: true, startDate, seed, rngState: seed >>> 0, hour: 6,
@@ -1180,7 +1180,7 @@ export const sites = (w: World) => w.buildings.filter(b => !b.built);
 export function apply(w: World, cmd: Command): string | null {
   switch (cmd.type) {
     case 'assign': {
-      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such colonist.';
+      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
       if (cmd.building == null) { c.job = null; c.trade = null; c.prios = focusedPrios(null); return null; }
       const b = buildingByUid(w, cmd.building); if (!b) return 'No such building.';
       if (!b.built) return `${bdef(b).name} isn’t built yet.`;
@@ -1192,14 +1192,14 @@ export function apply(w: World, cmd: Command): string | null {
     }
     // one trade and building, nothing else: the old way of working, which the bot still uses
     case 'trade': {
-      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such colonist.';
+      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
       if (cmd.trade != null && !TRADE_DEFS[cmd.trade]?.length) return 'No such trade.';
       if (isFocused(w, c) && tradeOf(w, c) === cmd.trade) return null;
       dropTask(w, c); c.trade = cmd.trade; c.prios = focusedPrios(cmd.trade); c.job = null; pickWork(w, c); w.version++;
       return null;
     }
     case 'prio': {
-      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such colonist.';
+      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
       if (!WORK_KINDS.includes(cmd.work)) return 'No such work.';
       const level = Math.max(0, Math.min(4, Math.round(cmd.level)));
       prioOf(w, c, cmd.work);
@@ -1207,7 +1207,7 @@ export function apply(w: World, cmd: Command): string | null {
       return null;
     }
     case 'prios': {
-      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such colonist.';
+      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
       c.prios = {}; for (const k of WORK_KINDS) c.prios[k] = Math.max(0, Math.min(4, Math.round(cmd.prios[k] ?? 0)));
       c.trade = tradeOf(w, c); pickWork(w, c); w.version++;
       return null;
@@ -1256,7 +1256,7 @@ export function apply(w: World, cmd: Command): string | null {
     }
     case 'reroll': {
       const d = w.decisions[0];
-      if (d?.kind !== 'blueprint') return 'Only a blueprint draft can be rerolled.';
+      if (d?.kind !== 'blueprint') return 'Only a blueprint can be rerolled.';
       const cost = rerollCost(w);
       if (!spend(w, cost, 'reroll')) return `A reroll costs ${cost} gold.`;
       w.rerolls = (w.rerolls ?? 0) + 1;
@@ -1342,7 +1342,7 @@ export function apply(w: World, cmd: Command): string | null {
       const e = w.errands.find(x => x.id === cmd.errand); if (!e) return 'That job is already over.';
       const prev = colonistById(w, e.assignee); if (prev) prev.errand = null;
       if (cmd.colonist == null) { e.assignee = null; return null; }
-      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such colonist.';
+      const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
       if (bedridden(c)) return `${first(c)} is too sick.`;
       const other = w.errands.find(x => x.assignee === c.id); if (other) other.assignee = null;
       dropTask(w, c);
@@ -3337,7 +3337,7 @@ function metricValue(w: World, m: CharterMetric, slot: number): { value: number;
   const held = holdOf(w, slot);
   switch (m.kind) {
     case 'stock': { const v = m.resources.reduce((n, r) => n + w.res[r], 0); return { value: v, target: m.amount, label: `${Math.floor(v)} / ${m.amount} ${stockName(m.resources)}` }; }
-    case 'population': { const v = alive(w).length; return { value: v, target: m.amount, label: `${v} / ${m.amount} colonists` }; }
+    case 'population': { const v = alive(w).length; return { value: v, target: m.amount, label: `${v} / ${m.amount} settlers` }; }
     case 'avgMood': {
       // judged on the average over the last full day, so the dip before breakfast doesn't reset everything
       const log = w.moodLog ?? [];

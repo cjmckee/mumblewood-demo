@@ -29,7 +29,7 @@ try {
     await tip.waitFor({ state: 'visible' });
     assert.match(await tip.innerText(), /Sweet tooth/);
     assert.match(await tip.innerText(), /A sweet meal/);
-    assert.match(await tip.innerText(), /Colony can support this/);
+    assert.match(await tip.innerText(), /Can be met here/);
     assert.match(await tip.innerText(), /mood/);
     assert.equal(await want.getAttribute('aria-describedby'), 'game-tooltip');
     await page.screenshot({ path: `${out}/${device}-want.png` });

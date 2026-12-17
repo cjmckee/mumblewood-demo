@@ -17,7 +17,7 @@ assert(hasWork(w, shop) && !shop.paused, 'resumed');
 const f = createWorld(32, { startDate: { season: 'winter', day: 2 } }); f.owned.push('field');
 const field = { ...built(f)[0], uid: 9999, def: 'field', built: true } as typeof built extends (...a: never[]) => (infer B)[] ? B : never;
 f.buildings.push(field as never);
-assert.equal(buildingStatus(f, field as never).label, 'Dormant for the season');
+assert.equal(buildingStatus(f, field as never).label, 'Closed this season');
 assert(!buildingStatus(f, field as never).warning, 'dormant is not a warning');
 console.log('pause: paused workplaces, resuming, and dormant fields passed');
 void alive;
