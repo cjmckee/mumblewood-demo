@@ -156,3 +156,12 @@ Each step keeps the existing browser checks (`npm run test:ui*`) green, updating
 - **Person name:** settler, villager or colonist? (This audit assumes settler.)
 - **Tabs:** seven tabs (Settlers, Build, Buildings, Research, Stores, Log, Menu), or keep fewer by folding Log into Menu?
 - **Alerts:** a persistent stack on the map (RimWorld style), or keep a tab and only remove the duplicates?
+
+## What shipped
+
+1. **Words.** Settler everywhere; Stores, materials, blueprint, Closed this season. Shorter blurbs, charter text, help cards and buttons.
+2. **Duplicates.** The settler page has one mood list (worst first, strain as a row) and one alert with its fix. The charter card no longer repeats the top alert or the research chip. Research fixes say what to study ("Study Cookery").
+3. **Grouping.** Seven tabs: Settlers, Build, Buildings, Research, Stores, Log, Menu. Alerts sit on the map as short pills with faces; hover shows the evidence and the fix, a tap goes there. Buildings and Settlers filter with chips that only appear when something matches. Food rules live in Stores; the laborer breakdown sits under the work grid.
+4. **Feel.** The panel slides in, a view change fades, new alerts pop in, popups fade in, the placed toast rises, a newly assigned settler glows once, buttons press down. No "Ⅱ Paused ·" prefix on popups. All motion is off under reduced motion or the calm setting.
+
+Not done from the mockups: the Stores goods table (Have · Per day · Lasts). The account cards already show the same numbers.

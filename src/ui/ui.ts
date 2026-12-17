@@ -411,10 +411,17 @@ export class UI {
     };
     const html = all.slice(0, max).map(pill).join('')
       + (all.length > 4 ? `<button type="button" class="alert more" data-act="issues-all" aria-expanded="${this.allIssues}">${this.allIssues ? 'Fewer' : `+${all.length - max} more`}</button>` : '');
-    if (force || html !== this.lastAlerts) { replaceMarkup(el, html); this.lastAlerts = html; }
+    if (force || html !== this.lastAlerts) {
+      replaceMarkup(el, html); this.lastAlerts = html;
+      const ids = new Set(all.map(c => c.id));
+      for (const b of el.querySelectorAll<HTMLElement>('.alert[data-act=alert]')) if (!this.alertIds.has(b.dataset.arg!)) b.classList.add('enter');
+      this.alertIds = ids;
+    }
     el.hidden = !all.length;
   }
   private lastAlerts = '';
+  private flash: number | null = null;
+  private alertIds = new Set<string>();
   /** alerts wait until the camp is up and the first settlers have settled in */
   private started(w: World) { return !this.naming(w) && !alive(w).some(c => c.settling); }
 
@@ -454,7 +461,7 @@ export class UI {
 
   toast(text: string) {
     const t = this.root.querySelector('#toast') as HTMLElement;
-    t.textContent = text; t.hidden = false;
+    t.textContent = text; t.hidden = false; t.classList.remove('enter'); void t.offsetWidth; t.classList.add('enter');
     clearTimeout((t as any)._h); (t as any)._h = setTimeout(() => (t.hidden = true), 2600);
   }
 
@@ -535,7 +542,7 @@ export class UI {
         const err = this.send({ type: 'place', def: pl.def, x: pl.x, y: pl.y, rot: pl.rot ?? 0 });
         if (err) { this.toast(err); break; }
         this.view.placing = null;
-        this.toast(laborers(w).length ? 'Construction queued.' : 'Construction queued · no free laborers.');
+        this.toast(laborers(w).length ? 'Placed. Laborers will build it.' : 'Placed · no laborers free');
         break;
       }
       case 'place-cancel': this.view.placing = null; break;
@@ -549,7 +556,7 @@ export class UI {
         this.releaseArm = null; const err = this.send({ type: 'releaseStash', building: uid }); if (err) this.toast(err); else this.toast('The larder is back in storage.'); break;
       }
       case 'cancel-site': { const err = this.send({ type: 'cancel', building: Number(arg) }); if (err) this.toast(err); this.detail = null; this.view.selected = null; break; }
-      case 'assign': { const [cid, bid] = arg.split(':').map(x => (x === 'none' ? null : Number(x))); const err = this.send({ type: 'assign', colonist: cid!, building: bid }); if (err) this.toast(err); break; }
+      case 'assign': { const [cid, bid] = arg.split(':').map(x => (x === 'none' ? null : Number(x))); const err = this.send({ type: 'assign', colonist: cid!, building: bid }); if (err) this.toast(err); else if (bid != null) this.flash = cid; break; }
       case 'store-preset': { const [bid, m] = arg.split(':'); this.send({ type: 'storageFilter', building: Number(bid), allow: m === 'food' ? FOODS : m === 'goods' ? GOODS : null }); break; }
       case 'recipe-priority': { const [building,recipe,delta]=arg.split(':').map(Number);this.send({type:'recipePriority',building,recipe,delta:delta as -1|1});break; }
       case 'recipe-options': { this.optsOpen = this.optsOpen === arg ? null : arg; this.lastSheet = ''; break; }
@@ -952,10 +959,15 @@ export class UI {
       const scroller = el.querySelector('.sheet-body');
       if (this.sheetKey) this.sheetScroll.set(this.sheetKey, scroller?.scrollTop ?? 0);
       const key = this.detail ? `${this.detail.kind}:${this.detail.id}` : `${this.tab}:${JSON.stringify(this.destination)}:${this.peopleFilter?.join(',') ?? ''}:${this.colonistFilter}:${this.colonistView}:${this.buildingFilter}:${this.catalogGroup}:${this.resource}`;
-      replaceMarkup(el, html, key === this.sheetKey); this.lastSheet = html; this.sheetKey = key;
+      const changed = key !== this.sheetKey;
+      replaceMarkup(el, html, !changed); this.lastSheet = html; this.sheetKey = key;
+      if (changed) el.querySelector('.sheet-body')?.classList.add('enter');
       const s2 = el.querySelector('.sheet-body'); if (s2) s2.scrollTop = this.sheetScroll.get(key) ?? 0;
     }
+    if (this.open && !el.classList.contains('open')) { el.classList.remove('opening'); void el.offsetWidth; el.classList.add('opening'); }
     el.classList.toggle('open', this.open);
+    // the settler just assigned glows once in the list
+    if (this.flash != null) { el.querySelector(`.sheet-body [data-act=colonist][data-arg="${this.flash}"]`)?.closest('.row, .worker, li, div')?.classList.add('flash'); this.flash = null; }
     if (this.anchor) { const target = el.querySelector<HTMLElement>(`#${this.anchor}`); target?.closest('details')?.setAttribute('open', ''); if (target) { const scroller = el.querySelector('.sheet-body')!; scroller.scrollTop = target.offsetTop - (scroller as HTMLElement).offsetTop; } this.anchor = null; }
   }
 
@@ -1390,7 +1402,6 @@ export class UI {
     if (!html && this.help) html = this.helpCard(w);
     if (!html && this.strainOpen) html = this.strainCard(w);
     if (!html && this.picking != null) { const e = w.errands.find(x => x.id === this.picking); if (e) html = this.errandPicker(w, e, false); else this.picking = null; }
-    if (html && w.status === 'playing') html = html.replace('<p class="eyebrow">', '<p class="eyebrow">Ⅱ Paused · ');
     const guided = html && d ? this.guideStep(w) : null;
     if (guided?.modal && guided.text) html = html.replace('</h2>', `</h2><p class="guide-line">${esc(guided.text)}</p>`);
     // a decision can be set aside to look at the colony: one button hides the whole card, and a bar brings it back
@@ -1416,7 +1427,7 @@ export class UI {
       const a = document.activeElement as HTMLElement;
       this.returnFocus = a?.dataset.act ? { act: a.dataset.act, arg: a.dataset.arg ?? '' } : null;
     }
-    if (force || html !== this.lastModal) { replaceMarkup(el, html, !changedDialog); this.lastModal = html; }
+    if (force || html !== this.lastModal) { replaceMarkup(el, html, !changedDialog); this.lastModal = html; if (changedDialog && html) el.querySelector('.card-wrap')?.classList.add('enter'); }
     el.hidden = !html;
     const scene = el.querySelector<SVGElement>('.cc-scene');
     if (scene && w.status === 'won') {

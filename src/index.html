@@ -953,7 +953,7 @@ ol.camp .cb .glyph { width: 12px; height: 12px; }
 .fchip:hover { color: var(--text); }
 
 /* alerts: on the right of the map, left of the open panel; a row above the tabs on a phone */
-#alerts { position: absolute; z-index: 4; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 78px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
+#alerts { position: absolute; right: 16px; top: calc(env(safe-area-inset-top, 0px) + 78px); display: flex; flex-direction: column; align-items: flex-end; gap: 6px; pointer-events: none; }
 #alerts[hidden] { display: none; }
 .alert { pointer-events: auto; position: relative; display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px 0 10px; border-radius: 999px; border: 1px solid #4a4532; background: rgba(34, 38, 30, .94); color: var(--warn); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.28); white-space: nowrap; }
 .alert.red { border-color: rgba(224,105,74,.6); color: #f3b39f; }
@@ -978,6 +978,32 @@ ol.camp .cb .glyph { width: 12px; height: 12px; }
   #alerts::-webkit-scrollbar { display: none; }
   #game.panel-open #alerts { display: none; }
   .alert { flex: none; height: 34px; }
+}
+
+/* feel: short, quiet motion; none under reduced motion or the calm setting */
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sheet-up { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
+@keyframes rise { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { opacity: 0; transform: translateX(10px) scale(.92); } 70% { opacity: 1; transform: scale(1.03); } 100% { transform: none; } }
+#sheet.opening { animation: sheet-up 180ms ease-out; }
+@media (min-width: 900px) { #sheet.opening { animation-name: sheet-in; } }
+.sheet-body.enter { animation: fade-in 140ms ease-out; }
+#modal .card-wrap.enter { animation: fade-in 160ms ease-out; }
+.alert.enter { animation: pop 260ms ease-out; }
+.ghost, .act, .fchip, .alert, .row, .seg, .tabs button, .rchip, .place { transition: background-color 120ms, border-color 120ms, color 120ms, transform 90ms; }
+.ghost:hover:not(:disabled) { background: #2c342b; border-color: #56604f; }
+.act:hover:not(:disabled) { filter: brightness(1.08); }
+.ghost:active:not(:disabled), .act:active:not(:disabled), .fchip:active, .alert:active, .seg:active, .rchip:active, .place:active, .tabs button:active { transform: scale(.96); }
+.row:active { transform: scale(.99); }
+@keyframes flash { from { background-color: rgba(232, 163, 61, .28); } to { background-color: transparent; } }
+.flash { animation: flash 700ms ease-out; border-radius: 10px; }
+#toast.enter { animation: rise 180ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .flash, #toast.enter { animation: none; }
+  #sheet.opening, .sheet-body.enter, #modal .card-wrap.enter, .alert.enter { animation: none; }
+  .ghost, .act, .fchip, .alert, .row, .seg, .tabs button, .rchip, .place { transition: none; }
+  .ghost:active, .act:active, .fchip:active, .alert:active, .seg:active, .rchip:active, .place:active, .tabs button:active, .row:active { transform: none; }
 }
 </style>
 <div id="game">
