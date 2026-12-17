@@ -8,6 +8,8 @@ const out = process.argv[2] ?? 'dist';
 let fails = 0; const ok = (c, m) => { console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`); if (!c) fails++; };
 const browser = await chromium.launch({ ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}), args: ['--no-sandbox', '--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
 const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+// these checks are about saving, not the welcome tour
+await ctx.addInitScript(() => { try { const k = 'mumblewood.profile.v2'; const p = JSON.parse(localStorage.getItem(k) || '{"runs":[],"unlocks":[]}'); p.noTour = true; localStorage.setItem(k, JSON.stringify(p)); } catch {} });
 const p = await ctx.newPage();
 const errors = []; p.on('pageerror', e => errors.push(e.message));
 const ready = () => p.waitForFunction(() => window.__game?.world, null, { timeout: 20000 });
@@ -30,7 +32,9 @@ ok((await state()).hour === s.hour, 'the clock waits while the card is up');
 await p.screenshot({ path: `${out}/phone-welcome.png` });
 
 await p.click('[data-act=resume]'); await p.waitForTimeout(300);
-await p.evaluate(() => window.__game.setSpeed(3)); await p.waitForTimeout(2500);
+// a settler may arrive while it plays: welcome them so the clock runs
+const settleAll = () => p.evaluate(() => { for (const c of window.__game.world.colonists) if (c.settling) window.__game.ui.send({ type: 'settle', colonist: c.id }); window.__game.ui.render(true); });
+await p.evaluate(() => window.__game.setSpeed(3)); for (let i = 0; i < 5; i++) { await settleAll(); await p.waitForTimeout(500); }
 s = await state();
 ok(s.hour > before.hour && !s.text.includes('welcome back'), `Continue picks up the run (hour ${before.hour} → ${s.hour})`);
 

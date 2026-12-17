@@ -80,7 +80,6 @@ function moodClass(m: number, sulking: boolean) { return sulking ? 'sulk' : m < 
 const personLink = (c: Colonist, portrait = true) => `<button type="button" class="text-link" data-act="colonist" data-arg="${c.id}">${portrait ? avatar(c,'avatar-mini') : ''}${esc(c.name)} →</button>`;
 const moodDirection = (c: Colonist) => c.moodTarget > c.mood + 1 ? '↑' : c.moodTarget < c.mood - 1 ? '↓' : '↔';
 const meter = (value: number, label: string) => `<meter min="0" max="100" value="${Math.max(0,Math.min(100,value))}" aria-label="${esc(label)}">${Math.round(value)}%</meter>`;
-function selectHtml(action: string, label: string, value: string, options: string[][]) { return `<label class="select-label"><span class="sr-only">${label}</span><select data-act="${action}" aria-label="${label}">${options.map(([v,l]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`; }
 function matchesPerson(c: Colonist, filter: string) { return filter === 'ill' ? !!c.illness : filter === 'hungry' ? c.hunger < 25 : filter === 'unhoused' ? c.bed == null : filter === 'sulking' ? c.sulking : filter === 'free' ? c.job == null : true; }
 const BREAK_LABEL: Record<string, string> = { sulk: '☁ Sulking', binge: '☁ Sulking after a binge', bender: '☁ On a bender', wander: '☁ Wandered off', brawl: '☁ After a brawl', smash: '☁ Smashed the workshop' };
 function personState(c: Colonist, hour: number) {
@@ -105,7 +104,8 @@ function logText(w: World, text: string) {
   return html;
 }
 
-type Tab = 'colonists' | 'build' | 'ledger' | 'issues' | 'log' | 'menu';
+type Tab = 'colonists' | 'build' | 'buildings' | 'research' | 'ledger' | 'log' | 'menu';
+const TABS: Tab[] = ['colonists', 'build', 'buildings', 'research', 'ledger', 'log', 'menu'];
 type Detail = { kind: 'colonist' | 'building'; id: number } | null;
 type GuideState = { state: 'new' | 'on' | 'off' | 'done'; seen: string[]; seed?: number };
 /** every line the guide shows, in one place for review: short, plain words, no semicolons */
@@ -144,7 +144,7 @@ const skillBar = (c: Colonist, k: JobKind) => `<div class="rc-skill${k === c.lik
 function recruitWant(w: World, id: WantId) {
   const d = WANT_BY_ID[id], ok = wantSupported(w, id);
   const later = START.wants.unmet[START.wants.unmet.length - 1];
-  const note = `${ok ? 'Can be met here' : `Needs ${wantGap(w, id)}`} · met +${START.wants.met} · unmet −${wantPenalty(w)}${wantPenalty(w) < later ? ` (later −${later})` : ''}`;
+  const note = `${ok ? 'Can be met here' : `Needs ${wantGap(w, id)}`} · mood +${START.wants.met} if met, −${wantPenalty(w)} if not${wantPenalty(w) < later ? ` (later −${later})` : ''}`;
   return helpChip(`rc-want ${ok ? 'ok' : 'no'}`, `${ok ? '✓' : '✗'} ${d.name}`, 'Personal want', d.name, d.desc, note);
 }
 const traitChip = (t: string) => helpChip(`rc-trait ${traitTone(t)}`, TRAIT_BY_ID[t].name, 'Trait', TRAIT_BY_ID[t].name, TRAIT_BY_ID[t].desc);
@@ -176,7 +176,7 @@ function reachText(w: World, r: Recipe, forDraft: boolean) {
 const starHtml = (n: Stars) => `<span class="stars" aria-label="${n} of 3 stars">${'★'.repeat(n)}<s>${'★'.repeat(3 - n)}</s></span>`;
 
 /** the panel's tabs: a glyph over a short name; counts sit on the glyph */
-const TAB_NAME: Record<Tab, string> = { colonists: 'Settlers', build: 'Build', ledger: 'Stores', issues: 'Alerts', log: 'Log', menu: 'Menu' };
+const TAB_NAME: Record<Tab, string> = { colonists: 'Settlers', build: 'Build', buildings: 'Buildings', research: 'Research', ledger: 'Stores', log: 'Log', menu: 'Menu' };
 /** small stroke glyphs for the charter chips, route tiles and tabs */
 const svg = (d: string, w = 2) => `<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const PERSON_GLYPH = svg('<circle cx="12" cy="8" r="3.6"/><path d="M5 20c0-3.9 3.1-6.5 7-6.5s7 2.6 7 6.5"/>');
@@ -191,7 +191,8 @@ const TAB_GLYPH: Record<Tab, string> = {
   colonists: svg('<circle cx="9" cy="8" r="3.2"/><path d="M3 19c0-3.4 2.7-5.6 6-5.6s6 2.2 6 5.6"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 13.8c1.8.7 3 2.4 3 5.2"/>'),
   build: svg('<path d="M14 4l6 6M11 7l6 6M13 11l-9 9"/>'),
   ledger: svg('<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M9 9h6M9 13h6"/>'),
-  issues: svg('<path d="M12 3 22 20H2z"/><path d="M12 10v4M12 17h.01"/>'),
+  buildings: svg('<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>'),
+  research: svg('<path d="M4 5h6a2 2 0 0 1 2 2v13a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v13a2 2 0 0 1 2-2h6z"/>'),
   log: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
   menu: svg('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3.5 17.5a1.8 1.8 0 0 0 2.5 2.5l5.8-5.8a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.3-.3-.3-2.3z"/>'),
 };
@@ -203,8 +204,6 @@ const SPOIL_GLYPH = svg('<circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2
 const FRESH_GLYPH = svg('<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/>');
 const EYE_GLYPH = svg('<path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>');
 const STAFF_GLYPH = svg('<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/>', 3);
-const SWAP_GLYPH = svg('<path d="M4 8h14l-3-3M20 16H6l3 3"/>', 2.6);
-const MORE_GLYPH = svg('<circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/>', 2.4);
 const CLOCK_GLYPH = svg('<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>');
 const STRAIN_GLYPH = svg('<path d="M3 18 9 9l4 5 3-4 5 8z"/>');
 const CHEVRON_UP = svg('<path d="M6 15l6-6 6 6"/>', 2.6);
@@ -307,18 +306,15 @@ export class UI {
   /** the recipe input whose options are open under its row, as "building:recipe:input" */
   private optsOpen: string | null = null;
   /** Issues: rows opened to show their evidence and other fixes; every row shown, not the first five; the last order */
-  private openIssues = new Set<string>();
   private allIssues = false;
   private issueOrder: string[] = [];
   private issueSig = '';
   private peekKey = '';
   /** the HUD shows every good, not the grouped totals */
   allGoods = false;
-  private colonistSort = 'mood';
   /** the colonists tab: the roster, or everyone's work grid */
   private colonistView: 'list' | 'work' = 'list';
   private buildingFilter = 'all';
-  private buildMode = 'catalog';
   private catalogGroup = 'all';
   private destination: Destination | null = null;
   private peopleFilter: number[] | null = null;
@@ -393,11 +389,34 @@ export class UI {
   }
 
   private navigate(d: Destination) {
-    this.panel(d.kind === 'people' || d.kind === 'food' ? 'colonists' : 'build');
+    this.panel(d.kind === 'people' ? 'colonists' : d.kind === 'food' ? 'ledger' : d.kind === 'research' ? 'research' : d.kind === 'catalog' ? 'build' : 'buildings');
     if (d.kind === 'building') this.picked({ kind: 'building', id: d.id });
     else if (d.kind === 'food') this.anchor = 'food-rules';
-    else this.destination = d;
+    else if (d.kind !== 'research') this.destination = d;
   }
+
+  /** the alerts on the map: two or three words each, with the faces of who it's about; tap goes to the fix */
+  private renderAlerts(w: World, force: boolean) {
+    let el = this.root.querySelector<HTMLElement>('#alerts');
+    if (!el) { el = document.createElement('div'); el.id = 'alerts'; el.setAttribute('role', 'region'); el.setAttribute('aria-label', 'Alerts'); this.root.querySelector('#sheet')!.before(el); }
+    const all = this.started(w) ? this.rankedIssues(w).filter(c => c.id !== 'slack') : [];
+    const max = this.allIssues ? all.length : 4;
+    const pill = (c: Ranked) => {
+      const ppl = c.personIds.map(id => colonistById(w, id)).filter((p): p is Colonist => !!p);
+      const fix = c.fixes[0] ? fixDestination(w, c.fixes[0]).label : c.id === 'stretched' ? 'Laborers' : ppl.length ? 'See who' : 'Stores';
+      const title = c.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase());
+      return `<button type="button" class="alert ${c.level}" data-act="alert" data-arg="${c.id}" aria-label="${esc(`${title}. ${fix}`)}">
+        <span class="al">${alertLabel(c)}</span>${ppl.length ? `<span class="faces">${ppl.slice(0, 3).map(p => avatar(p, 'avatar-mini')).join('')}${ppl.length > 3 ? `<em>+${ppl.length - 3}</em>` : ''}</span>` : ''}
+        <span class="atip" aria-hidden="true"><b>${esc(title)}</b><span>${esc(c.evidence)}</span>${concernFacts(w, c) ? `<span class="ifacts">${concernFacts(w, c)}</span>` : ''}<i>${esc(fix)} →</i></span></button>`;
+    };
+    const html = all.slice(0, max).map(pill).join('')
+      + (all.length > 4 ? `<button type="button" class="alert more" data-act="issues-all" aria-expanded="${this.allIssues}">${this.allIssues ? 'Fewer' : `+${all.length - max} more`}</button>` : '');
+    if (force || html !== this.lastAlerts) { replaceMarkup(el, html); this.lastAlerts = html; }
+    el.hidden = !all.length;
+  }
+  private lastAlerts = '';
+  /** alerts wait until the camp is up and the first settlers have settled in */
+  private started(w: World) { return !this.naming(w) && !alive(w).some(c => c.settling); }
 
   /** the player's concerns in a steady order: re-sorted only when one appears, goes or changes colour */
   rankedIssues(w: World): Ranked[] {
@@ -407,63 +426,17 @@ export class UI {
     return this.issueOrder.map(id => r.find(c => c.id === id)).filter((c): c is Ranked => !!c);
   }
 
-  /** a fix as a button: the building it's about, a corner mark for what to do, and one word */
-  fixButtonFor(w: World, c: Ranked) { return this.fixButton(w, c, 0); }
-  private fixButton(w: World, c: Ranked, i: number) {
-    const f = c.fixes[i];
-    let ico = '', how: 'staff' | 'build' | 'study' | 'draft' | 'swap' | 'open' = 'open', act = 'fix', arg = `${c.id}:${i}`, label = '';
-    if (!f) {
-      if (c.id === 'leaving') { ico = PERSON_GLYPH; act = 'issue-people'; arg = c.id; label = 'See who'; }
-      else if (c.id === 'stretched' || c.id === 'slack') { ico = TAB_GLYPH.ledger; act = 'ledger-laborers'; arg = ''; label = 'Laborers'; }
-      else { ico = TAB_GLYPH.ledger; act = 'tab'; arg = 'ledger'; label = 'Stores'; }
-    } else {
-      label = fixDestination(w, f).label;
-      if ('build' in f) { how = 'build'; ico = icon(f.build); }
-      else if ('staff' in f) { how = 'staff'; ico = icon(defsOf(f.staff)[0]); }
-      else if ('draft' in f) { how = 'draft'; ico = icon(f.draft); }
-      else if ('research' in f) { how = 'study'; ico = icon(RESEARCH_BY_ID[f.research]?.unlocks[0] ?? 'desk'); }
-      else if ('reassign' in f) { how = 'swap'; ico = SWAP_GLYPH; }
-      else if ('relaxFoodRules' in f) { ico = icon('meal'); }
-      else ico = PERSON_GLYPH;
-    }
-    const verb = { staff: 'Staff', build: 'Build', study: 'Study', draft: 'Draft', swap: 'Swap', open: 'Open' }[how];
-    const mark = how === 'open' ? '' : `<i class="rb ${how}">${how === 'staff' ? STAFF_GLYPH : how === 'swap' ? SWAP_GLYPH : ROUTE_GLYPH[how]}</i>`;
-    return `<button type="button" class="fixbtn" data-act="${act}" data-arg="${arg}" title="${esc(label)}" aria-label="${esc(label)}"><span class="ftile">${ico}${mark}</span>${verb}</button>`;
-  }
 
-  private issueRow(w: World, c: Ranked) {
-    const open = this.openIssues.has(c.id);
-    const title = c.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase());
-    const ppl = c.personIds.map(id => colonistById(w, id)).filter((p): p is Colonist => !!p);
-    const people = ppl.length ? `<button type="button" class="ipeople" data-act="issue-people" data-arg="${c.id}" aria-label="${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}" title="${esc(ppl.map(p => p.name).join(', '))}">${ppl.slice(0, 3).map(p => avatar(p, 'avatar-mini')).join('')}${ppl.length > 3 ? `<em>+${ppl.length - 3}</em>` : ''}</button>` : '';
-    return `<article class="issue ${c.level}">
-      <div class="irow"><span class="idot" role="img" aria-label="${c.level === 'red' ? 'Urgent' : 'Worth fixing'}"></span>
-        <span class="imain"><button type="button" class="ititle" data-act="issue-toggle" data-arg="${c.id}" aria-expanded="${open}">${esc(title)}</button><span class="ifacts">${concernFacts(w, c)}${people}</span></span>
-        ${this.fixButton(w, c, 0)}${c.fixes.length > 1 ? `<button type="button" class="imore" data-act="issue-toggle" data-arg="${c.id}" aria-expanded="${open}" aria-label="More fixes">${MORE_GLYPH}</button>` : ''}</div>
-      ${open ? `<div class="iexp"><p>${esc(c.evidence)}</p>${c.fixes.length > 1 ? `<div class="ifixes">${c.fixes.slice(1).map((_, i) => this.fixButton(w, c, i + 1)).join('')}</div>` : ''}</div>` : ''}
-    </article>`;
-  }
-
-  private issueList(w: World) {
-    const all = this.rankedIssues(w);
-    if (!all.length) return '<p class="empty">✓ All good</p>';
-    // the first five, and every red one; the rest fold into a "more" row
-    const shown = this.allIssues ? all : all.filter((c, i) => c.level === 'red' || i < 5);
-    const hidden = all.length - shown.length;
-    return `<div class="issues">${shown.map(c => this.issueRow(w, c)).join('')}
-      ${hidden ? `<button type="button" class="issues-more" data-act="issues-all"><span class="idot"></span>+${hidden} more</button>` : this.allIssues && all.length > 5 ? `<button type="button" class="issues-more" data-act="issues-all">Show fewer</button>` : ''}</div>`;
-  }
 
   private destinationList(w: World) {
     const d = this.destination;
     if (!d) return '';
-    if (d.kind === 'workplaces') return `<button type="button" class="ghost" data-act="tab" data-arg="build">← Buildings</button><h3>${esc(d.label)}</h3><div class="rows">${w.buildings.filter(b => d.defs.includes(b.def)).map((b, i, all) => { const same = all.filter(x => x.def === b.def); const n = same.length > 1 ? ` ${same.indexOf(b) + 1}` : ''; const crew = workersAt(w, b.uid);
+    if (d.kind === 'workplaces') return `<button type="button" class="ghost" data-act="tab" data-arg="buildings">← Buildings</button><h3>${esc(d.label)}</h3><div class="rows">${w.buildings.filter(b => d.defs.includes(b.def)).map((b, i, all) => { const same = all.filter(x => x.def === b.def); const n = same.length > 1 ? ` ${same.indexOf(b) + 1}` : ''; const crew = workersAt(w, b.uid);
         return `<button type="button" class="row compact" data-act="building" data-arg="${b.uid}"><span class="who"><b>${icon(b.def)} ${esc(BUILDING_BY_ID[b.def].name)}${n}</b><small>${buildingStatus(w, b).warning ? '⚠ ' : ''}${esc(buildingStatus(w, b).label)}</small></span><span class="crew">${crew.map(c => avatar(c, 'avatar-mini')).join('')}→</span></button>`; }).join('') || `<p class="empty">No buildings here yet.</p><button type="button" class="ghost" data-act="catalog-help" data-arg="${d.defs[0]}">Find blueprint →</button>`}</div>`;
-    if (d.kind === 'research') return this.researchView(w);
     if (d.kind === 'catalog') {
       const def = BUILDING_BY_ID[d.def];
       const available = w.owned.includes(d.def);
-      return `<button type="button" class="ghost" data-act="tab" data-arg="build">← Buildings</button><h2>${icon(d.def)} ${esc(def.name)}</h2><p>${esc(def.blurb)}</p><p>${costHtml(def.cost,w)}</p>${available ? `<button type="button" class="act" data-act="build" data-arg="${d.def}">Place</button>` : `<p class="warnline">Needs a blueprint.</p>`}`;
+      return `<button type="button" class="ghost" data-act="tab" data-arg="build">← Build</button><h2>${icon(d.def)} ${esc(def.name)}</h2><p>${esc(def.blurb)}</p><p>${costHtml(def.cost,w)}</p>${available ? `<button type="button" class="act" data-act="build" data-arg="${d.def}">Place</button>` : `<p class="warnline">Needs a blueprint.</p>`}`;
     }
     return '';
   }
@@ -474,7 +447,7 @@ export class UI {
     this.detail = { kind: p.kind, id: p.id };
     const subject = p.kind === 'building' ? buildingByUid(this.getWorld(), p.id) : colonistById(this.getWorld(), p.id);
     if (subject) { const at = p.kind === 'building' ? centerOf(subject as Building) : subject; this.view.focus(at.x, at.y); }
-    this.tab = p.kind === 'building' ? 'build' : 'colonists';
+    this.tab = p.kind === 'building' ? 'buildings' : 'colonists';
     this.open = true;
     this.render(true);
   }
@@ -502,19 +475,17 @@ export class UI {
       case 'guide-replay': this.guideSet('new', true); this.open = false; this.detail = null; break;
       case 'help-close': this.help = null; break;
       case 'colonist-filter': this.colonistFilter = arg; break;
-      case 'colonist-sort': this.colonistSort = arg; break;
       case 'colonist-view': this.colonistView = arg === 'work' ? 'work' : 'list'; break;
       case 'prio': { const [cid, k] = arg.split(':'); const c = colonistById(this.getWorld(), Number(cid)); if (c) { const cur = prioOf(this.getWorld(), c, k as WorkKind); this.send({ type: 'prio', colonist: c.id, work: k as WorkKind, level: cur === 0 ? 1 : cur === 4 ? 0 : cur + 1 }); if (this.guideActive(this.getWorld())) this.guideSee('work'); } break; }
       case 'settle': this.send({ type: 'settle', colonist: Number(arg) }); break;
       case 'building-filter': this.buildingFilter = arg; break;
-      case 'build-mode': this.buildMode = arg; this.destination = null; break;
       case 'catalog-group': this.catalogGroup = arg; break;
       case 'jobs': this.anchor = 'person-jobs'; break;
       case 'review-jobs': this.panel('colonists'); break;
       case 'speed': this.speed = Number(arg); this.onSpeed(this.speed); break;
       case 'tab':
         if (this.tab === arg && this.open && !this.detail && !this.destination && !this.peopleFilter) this.open = false;
-        else { if (arg === 'build' && (this.tab !== 'build' || !this.open)) this.buildMode = 'catalog'; this.tab = arg as Tab; this.open = true; } // the Build tab opens on Build new
+        else { this.tab = arg as Tab; this.open = true; }
         this.detail = null; this.destination = null; this.peopleFilter = null; this.view.selected = null; break;
       case 'close': this.open = false; this.detail = null; this.view.selected = null; break;
       case 'back': this.detail = null; this.view.selected = null; break;
@@ -523,7 +494,7 @@ export class UI {
       case 'fix': { const [id, index] = arg.split(':'); const fix = rankForPlayer(w).find(c => c.id === id)?.fixes[Number(index)]; if (fix) this.navigate(fixDestination(w, fix)); break; }
       case 'issue-people': { const people = rankForPlayer(w).find(c => c.id === arg)?.personIds ?? []; this.panel('colonists'); this.peopleFilter = people; break; }
       case 'workplaces': { const defs = arg.split(','); this.navigate({ kind: 'workplaces', defs, label: defs.length === 1 ? BUILDING_BY_ID[defs[0]]?.name ?? 'Workplaces' : 'Workplaces' }); break; }
-      case 'construction': this.panel('build'); this.buildMode = 'manage'; this.buildingFilter = 'sites'; break;
+      case 'construction': this.panel('buildings'); this.buildingFilter = 'sites'; break;
       case 'catalog-help': this.navigate(buildingDestination(w, arg)); break;
       case 'source': {
         const defs = producers(arg as InputKey), existing = w.buildings.filter(b => defs.includes(b.def));
@@ -537,10 +508,18 @@ export class UI {
       case 'name-roll': this.nameInit = nameFrom((Math.random() * 2 ** 32) >>> 0); this.nameDraft = null; this.lastModal = ''; break;
       case 'name-ok': this.send({ type: 'name', name: this.nameDraft ?? this.nameInit }); this.nameDraft = null; this.nameInit = ''; this.lastModal = ''; break;
       case 'all-goods': this.allGoods = !this.allGoods; break;
-      case 'issue-toggle': if (this.openIssues.has(arg)) this.openIssues.delete(arg); else this.openIssues.add(arg); break;
       case 'issues-all': this.allIssues = !this.allIssues; break;
-      case 'ledger-laborers': this.panel('ledger'); this.anchor = 'ledger-laborers'; break;
-      case 'research-open': this.navigate({ kind: 'research', label: 'Research' }); this.researchPick = null; break;
+      case 'ledger-laborers': this.panel('colonists'); this.colonistView = 'work'; this.anchor = 'laborers'; break;
+      case 'research-open': this.panel('research'); this.researchPick = null; break;
+      case 'alert': {
+        // an alert goes where it can be fixed: its first fix, or the people it's about
+        const c = rankForPlayer(w).find(x => x.id === arg); if (!c) break;
+        if (c.fixes[0]) this.navigate(fixDestination(w, c.fixes[0]));
+        else if (c.id === 'stretched' || c.id === 'slack') { this.panel('colonists'); this.colonistView = 'work'; this.anchor = 'laborers'; }
+        else if (c.personIds.length) { this.panel('colonists'); this.peopleFilter = c.personIds; }
+        else this.panel('ledger');
+        break;
+      }
       case 'research-pick': this.researchPick = this.researchPick === arg ? null : arg; break;
       case 'study': { const err = this.send({ type: 'study', id: arg }); if (err) this.toast(err); this.lastModal = ''; break; }
       case 'peek': this.peeking = true; this.lastModal = ''; break;
@@ -562,7 +541,7 @@ export class UI {
       case 'place-cancel': this.view.placing = null; break;
       case 'place-rotate': this.rotatePlacing(); break;
       case 'paths': this.view.pathMode = true; this.view.placing = null; this.open = false; this.detail = null; break;
-      case 'paths-done': this.view.pathMode = false; this.open = true; this.tab = 'build'; break;
+      case 'paths-done': this.view.pathMode = false; this.open = true; this.tab = 'build'; this.detail = null; break;
       case 'release-stash': {
         // a second tap confirms: the larder goes back to storage
         const uid = Number(arg);
@@ -634,6 +613,7 @@ export class UI {
     this.root.classList.toggle('panel-open', this.open);
     this.renderHud(w, force);
     this.renderSheet(w, force);
+    this.renderAlerts(w, force);
     this.renderModal(w, force);
     this.renderPlaceBar(w);
     (this.root.querySelector('#sheet') as HTMLElement).hidden = !!this.view.placing || this.view.pathMode;
@@ -688,8 +668,7 @@ export class UI {
     const person = this.detail?.kind === 'colonist';
     if (open('desk')) {
       if (this.view.placing?.def === 'desk') return { sel: '#placebar', text: GUIDE_TEXT.place };
-      return { sel: !this.open || this.tab !== 'build' || this.detail || this.destination ? '#sheet [data-act=tab][data-arg=build]'
-        : this.buildMode !== 'catalog' ? '[data-act=build-mode][data-arg=catalog]' : '#sheet [data-act=build][data-arg=desk]' };
+      return { sel: !this.open || this.tab !== 'build' || this.detail || this.destination ? '#sheet [data-act=tab][data-arg=build]' : '#sheet [data-act=build][data-arg=desk]' };
     }
     if (!seen.includes('mood')) {
       if (person) return seen.includes('wants') || !this.root.querySelector('#sheet .wants')
@@ -705,7 +684,7 @@ export class UI {
       const desk = w.buildings.find(b => b.def === 'desk' && b.built);
       if (!desk || !w.research?.current) return null;
       if (this.detail?.kind === 'building' && this.detail.id === desk.uid) return { sel: `#sheet [data-act=assign][data-arg$=":${desk.uid}"]`, text: GUIDE_TEXT.study };
-      return { sel: this.destination?.kind === 'research' ? '.rcur [data-act=desk]' : '#hud [data-act=research-open]' };
+      return { sel: this.open && this.tab === 'research' && !this.detail ? '.rcur [data-act=desk]' : '#sheet [data-act=tab][data-arg=research]' };
     }
     if (items) return null;
     if (w.charter && !seen.includes('charter')) return { sel: '#hud .status .meter', text: GUIDE_TEXT.charter, next: 'charter' };
@@ -720,7 +699,6 @@ export class UI {
     const step = this.guideStep(w);
     if (!step || step.modal) { if (tip) tip.hidden = true; return; }
     let el = this.root.querySelector<HTMLElement>(step.sel);
-    if (step.sel.includes('research-open') && (!el || !el.offsetParent)) el = this.root.querySelector<HTMLElement>('[data-act=charter-toggle]');
     if (!el || !el.offsetParent) { if (tip) tip.hidden = true; return; }
     if (!step.text) el.classList.add('coach');
     // an instant scroll: the panels redraw often, and a smooth one gets cut short
@@ -770,13 +748,8 @@ export class UI {
     const steps = draftSteps(w), pct = steps ? steps.ratio : prog?.ratio ?? 0;
     const camp = this.guideActive(w) || this.guideWelcome(w) ? this.campItems(w) : null, campDone = camp?.filter(i => i.done).length ?? 0, campNext = camp?.find(i => !i.done);
     const title = prog?.charter.name ?? (w.status === 'won' ? 'Town charter granted' : camp ? (campNext ? 'Make camp' : 'Camp is ready') : 'No charter yet');
-    const issueCount = this.rankedIssues(w).length;
     const sc = START;
     const pips = Array.from({ length: sc.collapse.lost }, (_, i) => `<i class="pip${i < lost(w) ? ' on' : ''}"></i>`).join('');
-    const r = w.research, cur = r?.current ? RESEARCH_BY_ID[r.current] : undefined;
-    const studying = cur ? (Object.keys(researchStillNeeds(w)).length ? 'needs goods' : desks(w).some(b => workersAt(w, b.uid).length) ? `${Math.floor((r!.progress / cur.hours) * 100)}%` : 'desk empty') : '';
-    const researchChip = !r ? '' : cur ? `<button type="button" class="chip research" data-act="research-open"><span>${icon('desk')}${icon(RESEARCH_ICON[cur.id] ?? 'desk')}<b>${esc(cur.name)}</b> · ${esc(studying)}</span>${meter((r!.progress / cur.hours) * 100,'Research progress')}</button>`
-      : researchLeft(w).length ? '' : '';
     const ch = charterDef(w.charter);
     const feastBtn = ch?.metric.kind === 'longTable' && !w.feast?.done ? (() => {
       const f = feastCheck(w); const wait = Math.max(0, Math.ceil((w.feast?.readyAt ?? 0) - w.hour));
@@ -815,19 +788,19 @@ export class UI {
       <div class="res">${res}</div>
       <section class="status${this.charterCollapsed ? ' is-collapsed' : ''}" aria-label="Charter and colony status">
         <button type="button" class="status-toggle" data-act="charter-toggle" aria-expanded="${!this.charterCollapsed}" aria-controls="colony-status-details" aria-label="${this.charterCollapsed ? 'Expand' : 'Collapse'} charter details: ${esc(title)}">
-          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : camp ? (campNext ? `${campDone}/${camp.length} · Next: ${esc(campNext.label)}` : 'First charter tomorrow') : 'Colony status'}${issueCount ? ` · ⚠ ${issueCount}` : ''}</span></span>
+          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : camp ? (campNext ? `${campDone}/${camp.length} · Next: ${esc(campNext.label)}` : 'First charter tomorrow') : 'Colony status'}</span></span>
           <svg class="status-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         ${prog ? `<div class="meter" role="progressbar" aria-label="Charter progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}"><i style="width:${(pct * 100).toFixed(1)}%"></i>${steps ? '<b class="tick" style="left:33.3%"></b><b class="tick" style="left:66.7%"></b>' : ''}</div>` : ''}
         <div id="colony-status-details" class="status-details" ${this.charterCollapsed ? 'hidden' : ''}>
         <div class="charter">
           ${prog ? `
-          ${this.requirementChips(w)}${feastBtn}${draftLine(steps)}` : camp ? this.campList(camp) : w.research && !w.charterOffered ? `<div class="ch-label">First charter on day ${sc.firstCharterDay}</div>` : ''}
-          ${researchChip}${concernCards(w)}
+          ${this.requirementChips(w)}${feastBtn}` : camp ? this.campList(camp) : w.research && !w.charterOffered ? `<div class="ch-label">First charter on day ${sc.firstCharterDay}</div>` : ''}
         </div>
         <div class="threats">
           <button type="button" class="strain" data-act="strain-open" title="Strain lowers everyone's mood"><span>Strain</span><b>${strain}</b><small class="rate">▲ ${strainPerDay(w).toFixed(1)}/day</small></button>
-          <button type="button" data-act="help" data-arg="loss" class="leavers" title="The colony falls at ${sc.collapse.lost} lost"><span>Lost</span><div class="pips">${pips}</div></button>
+          <button type="button" data-act="help" data-arg="loss" class="leavers" title="The colony falls at ${sc.collapse.lost} lost"><span>Lost</span><span class="pips">${pips}</span></button>
+          ${prog ? draftLine(steps) : ''}
         </div>
         </div>
       </section>
@@ -955,8 +928,10 @@ export class UI {
   private renderSheet(w: World, force: boolean) {
     const pop = alive(w);
     const tabs = `<nav class="tabs">
-      ${(['colonists', 'build', 'ledger', 'issues', 'log', 'menu'] as Tab[]).map(t => { const n = t === 'colonists' ? pop.length : t === 'issues' ? this.rankedIssues(w).length : 0;
-        return `<button type="button" data-act="tab" data-arg="${t}" class="${this.tab === t && this.open ? 'on' : ''}"${this.tab === t && this.open ? ' aria-current="page"' : ''}><span class="tico">${TAB_GLYPH[t]}${n ? `<em class="${t === 'issues' ? 'warn' : ''}">${n}</em>` : ''}</span><span class="tl">${TAB_NAME[t]}</span></button>`; }).join('')}
+      ${TABS.map(t => { const badge = t === 'colonists' ? `<em>${pop.length}</em>` : t === 'research' ? this.researchBadge(w) : '';
+        // a detail page belongs to its tab: a settler to Settlers, a building to Buildings
+        const on = this.open && (this.detail ? (this.detail.kind === 'colonist' ? 'colonists' : 'buildings') === t : this.tab === t);
+        return `<button type="button" data-act="tab" data-arg="${t}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}><span class="tico">${TAB_GLYPH[t]}${badge}</span><span class="tl">${TAB_NAME[t]}</span></button>`; }).join('')}
       ${this.open ? `<button type="button" class="x" data-act="close" aria-label="Close panel">×</button>` : ''}
     </nav>`;
     let body = '';
@@ -964,9 +939,10 @@ export class UI {
       if (this.detail?.kind === 'colonist') body = this.colonistDetail(w, this.detail.id);
       else if (this.detail?.kind === 'building') body = this.buildingDetail(w, this.detail.id);
       else if (this.tab === 'colonists') body = this.colonistList(w);
-      else if (this.tab === 'build') body = this.destination ? this.destinationList(w) : this.buildList(w);
-      else if (this.tab === 'ledger') body = ledger(w, this.resource);
-      else if (this.tab === 'issues') body = this.issueList(w);
+      else if (this.tab === 'build') body = this.destination ? this.destinationList(w) : this.catalogList(w);
+      else if (this.tab === 'buildings') body = this.destination ? this.destinationList(w) : this.buildingsList(w);
+      else if (this.tab === 'research') body = this.researchView(w);
+      else if (this.tab === 'ledger') body = ledger(w, this.resource) + foodRules(w);
       else if (this.tab === 'menu') body = this.menuView(w);
       else body = this.logList(w);
     }
@@ -975,7 +951,7 @@ export class UI {
     if (force || html !== this.lastSheet) {
       const scroller = el.querySelector('.sheet-body');
       if (this.sheetKey) this.sheetScroll.set(this.sheetKey, scroller?.scrollTop ?? 0);
-      const key = this.detail ? `${this.detail.kind}:${this.detail.id}` : `${this.tab}:${JSON.stringify(this.destination)}:${this.peopleFilter?.join(',') ?? ''}:${this.colonistFilter}:${this.colonistSort}:${this.buildMode}:${this.buildingFilter}:${this.catalogGroup}:${this.resource}`;
+      const key = this.detail ? `${this.detail.kind}:${this.detail.id}` : `${this.tab}:${JSON.stringify(this.destination)}:${this.peopleFilter?.join(',') ?? ''}:${this.colonistFilter}:${this.colonistView}:${this.buildingFilter}:${this.catalogGroup}:${this.resource}`;
       replaceMarkup(el, html, key === this.sheetKey); this.lastSheet = html; this.sheetKey = key;
       const s2 = el.querySelector('.sheet-body'); if (s2) s2.scrollTop = this.sheetScroll.get(key) ?? 0;
     }
@@ -985,7 +961,7 @@ export class UI {
 
   private colonistList(w: World) {
     if (this.colonistView === 'work') return this.workGrid(w);
-    const rows = alive(w).filter(c => (!this.peopleFilter || this.peopleFilter.includes(c.id)) && matchesPerson(c, this.colonistFilter)).sort((a, b) => this.colonistSort === 'name' ? a.name.localeCompare(b.name) : a.mood - b.mood || a.id - b.id).map(c => {
+    const rows = alive(w).filter(c => (!this.peopleFilter || this.peopleFilter.includes(c.id)) && matchesPerson(c, this.colonistFilter)).sort((a, b) => a.mood - b.mood || a.id - b.id).map(c => {
       const partner = colonistById(w, c.partner);
       const job = buildingByUid(w, c.job), state = personState(c, w.hour);
       return `<button type="button" class="row person" data-act="colonist" data-arg="${c.id}" aria-label="${esc(`${c.name}, ${job ? BUILDING_BY_ID[job.def].name : 'laborer'}, mood ${Math.round(c.mood)}${state ? `, ${state}` : ''}`)}">
@@ -998,12 +974,25 @@ export class UI {
     return `<div class="list-head"><span class="stats"><span title="Settlers">${PERSON_GLYPH}${alive(w).length}</span><span title="Beds">${icon('leanto')}${beds(w)}</span><span title="Laborers: build, haul, clean">${LABORER_GLYPH}${laborers(w).length}</span><span title="Average mood">${MOOD_GLYPH}${Math.round(avgMood(w))}</span></span>
       <button type="button" class="ghost" data-act="auto">Reset work</button></div>
       <div class="segs two">${(['list', 'work'] as const).map(v => `<button type="button" class="seg${this.colonistView === v ? ' on' : ''}" data-act="colonist-view" data-arg="${v}" aria-pressed="${this.colonistView === v}">${v === 'list' ? 'People' : 'Work'}</button>`).join('')}</div>
-      <div class="filters">${selectHtml('colonist-filter', 'Show settlers', this.colonistFilter, [['all','Everyone'],['ill','Ill'],['hungry','Hungry'],['unhoused','No bed'],['sulking','Sulking'],['free','No job']])}${selectHtml('colonist-sort', 'Sort settlers', this.colonistSort, [['mood','Lowest mood'],['name','Name']])}</div>${this.peopleFilter ? '<button type="button" class="ghost" data-act="tab" data-arg="colonists">Show everyone</button>' : ''}<div class="rows">${rows || '<p class="empty">Nobody matches.</p>'}</div>
-      <details data-key="food-rules"><summary id="food-rules">Food rules · ${w.forbidden.length} kept back</summary><p class="muted hint">Kept-back food and drink stay in storage for charters and feasts.</p>
-      <div class="foodrules">${([...FOODS, ...CATEGORIES.drink.members] as ResourceId[]).map(f => {
-        const on = !w.forbidden.includes(f), drink = CATEGORIES.drink.members.includes(f);
-        return `<button type="button" class="rule${on ? ' on' : ''}" data-act="food" data-arg="${f}" aria-label="${on ? 'Keep back' : drink ? 'Allow drinking' : 'Allow eating'} ${RESOURCES.find(r=>r.id === f)!.name}" aria-pressed="${on}">${icon(f)}${RESOURCES.find(r => r.id === f)!.name}<small>${on ? (drink ? '✓ Drink' : '✓ Eat') : '◇ Kept back'} · ${Math.floor(w.res[f])}</small></button>`;
-      }).join('')}</div></details>`;
+      ${this.settlerChips(w)}${this.peopleFilter ? '<button type="button" class="ghost" data-act="tab" data-arg="colonists">Show everyone</button>' : ''}<div class="rows">${rows || '<p class="empty">Nobody matches.</p>'}</div>`;
+  }
+
+  /** filter chips: Everyone, then only the filters someone matches, with how many */
+  private settlerChips(w: World) {
+    const all = alive(w);
+    const opts = ([['ill', 'Ill'], ['hungry', 'Hungry'], ['unhoused', 'No bed'], ['sulking', 'Sulking'], ['free', 'No job']] as const).map(([k, label]) => ({ k, label, n: all.filter(c => matchesPerson(c, k)).length })).filter(o => o.n);
+    if (this.colonistFilter !== 'all' && !opts.some(o => o.k === this.colonistFilter)) this.colonistFilter = 'all';
+    if (!opts.length) return '';
+    const chip = (k: string, label: string, n = 0) => `<button type="button" class="fchip${this.colonistFilter === k ? ' on' : ''}" data-act="colonist-filter" data-arg="${k}" aria-pressed="${this.colonistFilter === k}">${label}${n ? ` <b>${n}</b>` : ''}</button>`;
+    return `<div class="chips" role="group" aria-label="Show settlers">${chip('all', 'Everyone')}${opts.map(o => chip(o.k, o.label, o.n)).join('')}</div>`;
+  }
+
+  /** the Research tab's badge: how far the study is, or ! when it's stalled */
+  private researchBadge(w: World) {
+    const r = w.research, cur = r?.current ? RESEARCH_BY_ID[r.current] : undefined;
+    if (!cur) return r && researchOpen(w).length ? '<em class="warn">!</em>' : '';
+    const stalled = Object.keys(researchStillNeeds(w)).length > 0 || !desks(w).some(b => workersAt(w, b.uid).length);
+    return stalled ? '<em class="warn">!</em>' : `<em class="pct">${Math.floor((r!.progress / cur.hours) * 100)}%</em>`;
   }
 
   private colonistDetail(w: World, id: number) {
@@ -1048,21 +1037,23 @@ export class UI {
     return `<div class="segs two">${(['list', 'work'] as const).map(v => `<button type="button" class="seg${this.colonistView === v ? ' on' : ''}" data-act="colonist-view" data-arg="${v}" aria-pressed="${this.colonistView === v}">${v === 'list' ? 'People' : 'Work'}</button>`).join('')}</div>
       <div class="wgrid">${head}${rows}</div>
       <p class="muted hint">1 first · 4 last · blank never · ♥ loves · × hates · corner: skill</p>
-      <button type="button" class="ghost" data-act="auto">Reset work</button>`;
+      <button type="button" class="ghost" data-act="auto">Reset work</button>${laborBlock(w)}`;
   }
 
-  private buildList(w: World) {
-    const mode = `<div class="segs two">${['catalog','manage'].map(m => `<button type="button" class="seg${this.buildMode === m ? ' on' : ''}" data-act="build-mode" data-arg="${m}" aria-pressed="${this.buildMode === m}">${m === 'manage' ? 'Buildings' : 'Build new'}</button>`).join('')}</div>`;
-    if (this.buildMode === 'manage') {
-      const buildings = w.buildings.filter(b => {
-        const d = BUILDING_BY_ID[b.def];
-        if (this.buildingFilter === 'sites') return !b.built;
-        if (!b.built) return this.buildingFilter === 'all';
-        if (this.buildingFilter === 'unstaffed') return d.slots > workersAt(w,b.uid).length;
-        if (this.buildingFilter === 'blocked') return !!blockedReason(w,b);
-        if (this.buildingFilter === 'inefficient') return !!d.needs && b.eff < 0.6;
-        return true;
-      }).sort((a,b) => Number(buildingStatus(w,b).warning) - Number(buildingStatus(w,a).warning));
+  /** every building in the colony, one row per kind; construction sites on top, problems first */
+  private buildingsList(w: World) {
+      const test: Record<string, (b: Building) => boolean> = {
+        all: () => true,
+        problems: b => b.built && buildingStatus(w, b).warning,
+        unstaffed: b => b.built && BUILDING_BY_ID[b.def].slots > workersAt(w, b.uid).length,
+        sites: b => !b.built,
+      };
+      const filter = test[this.buildingFilter] && (this.buildingFilter === 'all' || w.buildings.some(test[this.buildingFilter])) ? this.buildingFilter : 'all';
+      const chips = `<div class="chips" role="group" aria-label="Show buildings">${([['all', 'All'], ['problems', 'Problems'], ['unstaffed', 'Open jobs'], ['sites', 'Building']] as const).map(([k, label]) => {
+        const n = k === 'all' ? 0 : w.buildings.filter(test[k]).length;
+        return k === 'all' || n ? `<button type="button" class="fchip${filter === k ? ' on' : ''}" data-act="building-filter" data-arg="${k}" aria-pressed="${filter === k}">${label}${n ? ` <b>${n}</b>` : ''}</button>` : '';
+      }).join('')}</div>`;
+      const buildings = w.buildings.filter(test[filter]).sort((a,b) => Number(buildingStatus(w,b).warning) - Number(buildingStatus(w,a).warning));
       // one row per kind of building: count, workers or capacity, and the worst problem first; sites on top
       const sites = buildings.filter(b => !b.built);
       const groups = new Map<string, Building[]>();
@@ -1075,9 +1066,11 @@ export class UI {
           <span class="bg-ico">${icon(def) || (def === 'hearth' ? HEARTH_GLYPH : '')}</span><span class="who"><b>${esc(d.name)}${bs.length > 1 ? ` <em>×${bs.length}</em>` : ''}</b>${warn ? `<small class="warnlabel">⚠ ${esc(warn.label)}${st.filter(x => x.warning).length > 1 ? ` ×${st.filter(x => x.warning).length}` : ''}</small>` : ''}</span>
           <span class="bg-sum">${d.slots ? `${PERSON_GLYPH}` : ''}${esc(summary)}</span></button>` };
       }).sort((a, b) => Number(!!b.warn) - Number(!!a.warn) || BUILDINGS.findIndex(x => x.id === a.def) - BUILDINGS.findIndex(x => x.id === b.def));
-      return mode + `<div class="filters">${selectHtml('building-filter','Show buildings',this.buildingFilter,[['all','All'],['unstaffed','Open jobs'],['blocked','Stuck'],['inefficient','Poor site'],['sites','Being built']])}</div>
-        ${sites.length ? `<div class="rows">${sites.map(b => this.siteRow(w, b)).join('')}</div>` : ''}<div class="rows">${rows.map(r => r.html).join('') || (sites.length ? '' : '<p class="empty">No matching buildings.</p>')}</div>`;
-    }
+      return chips + `${sites.length ? `<div class="rows">${sites.map(b => this.siteRow(w, b)).join('')}</div>` : ''}<div class="rows">${rows.map(r => r.html).join('') || (sites.length ? '' : '<p class="empty">Nothing here.</p>')}</div>`;
+  }
+
+  /** what can be built: the unlocked buildings by group, paths, and what's still locked */
+  private catalogList(w: World) {
     const matches = (d: typeof BUILDING_BY_ID[string]) => this.catalogGroup === 'all' || buildingGroup(d.id) === this.catalogGroup;
     const short = (def: typeof BUILDING_BY_ID[string]) => Object.entries(def.cost).some(([k, n]) => stockOf(w, k as InputKey) < (n ?? 0));
     const outputs = (def: typeof BUILDING_BY_ID[string]) => [...new Set((def.recipes ?? []).map(r => r.output))].map(o => icon(o)).join('');
@@ -1086,7 +1079,7 @@ export class UI {
       const r = researchLeft(w).find(r => r.unlocks.includes(d.id));
       return `<button type="button" class="row compact" data-act="catalog-help" data-arg="${d.id}"><span class="who"><b>${icon(d.id)} ${esc(d.name)}</b><small>${r ? `Research ${esc(r.name)}` : 'Blueprint needed'}</small></span><span>→</span></button>`;
     }).join('');
-    return mode + `${(['food','work','comfort','storage'] as const).map(g => { const defs = w.owned.map(id => BUILDING_BY_ID[id]).filter(d => buildingGroup(d.id) === g); return defs.length ? `<h3 class="group">${CATALOG_GROUP[g]}</h3><div class="bps">${defs.map(card).join('')}</div>` : ''; }).join('')}<h3>Paths</h3><div class="bp"><div><b>Paths</b><small>+25% walking · 1 wood/tile</small></div><button type="button" class="act" data-act="paths">Plan</button></div><details data-key="missing-buildings"><summary>Locked</summary><div class="rows">${missing}</div></details>`;
+    return `${(['food','work','comfort','storage'] as const).map(g => { const defs = w.owned.map(id => BUILDING_BY_ID[id]).filter(d => buildingGroup(d.id) === g); return defs.length ? `<h3 class="group">${CATALOG_GROUP[g]}</h3><div class="bps">${defs.map(card).join('')}</div>` : ''; }).join('')}<h3>Paths</h3><div class="bp"><div><b>Paths</b><small>+25% walking · 1 wood/tile</small></div><button type="button" class="act" data-act="paths">Plan</button></div><details data-key="missing-buildings"><summary>Locked</summary><div class="rows">${missing}</div></details>`;
   }
 
   private siteRow(w: World, b: Building) {
@@ -1593,14 +1586,6 @@ function comfortLine(w: World, c: Colonist) {
   return `<p class="comforts" title="Each comfort cuts strain on them by ${Math.round(START.comforts.ease * 100)}%">Comforts ${n}/${ks.length}: ${ks.map(k => `<span class="${k.met ? 'ok' : 'miss'}">${k.met ? '✓' : '✗'} ${k.label}</span>`).join(' ')}</p>`;
 }
 
-/** the colony's biggest complaints and warnings, read off the same things the player can see */
-/** the concern banner: how many, and the most urgent one with its numbers and its fix */
-function concernCards(w: World) {
-  const ui = currentUI; if (!ui) return '';
-  const all = ui.rankedIssues(w); if (!all.length) return '';
-  const top = all[0], title = top.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase());
-  return `<div class="issue-summary ${top.level}"><button type="button" class="is-open" data-act="tab" data-arg="issues" aria-label="${all.length} alerts; the top one: ${esc(title)}"><span class="is-count">${TAB_GLYPH.issues}${all.length}</span><span class="idot"></span><span class="is-title">${esc(title)}</span><span class="ifacts">${concernFacts(w, top)}</span></button>${ui.fixButtonFor(w, top)}</div>`;
-}
 let currentUI: UI | null = null;
 const MOOD_GLYPH_ID = '__mood';
 /** a concern as a short alert: an icon and two or three words */
@@ -1666,10 +1651,16 @@ function ledger(w: World, selected: InputKey | 'gold' | null = null) {
   const resourceDetail = selectedGood ? `<div id="resource-${selectedGood.id}" class="acct"><h3>${icon(selectedGood.id)} ${selectedGood.name} · ${Math.floor(w.res[selectedGood.id])}</h3><div class="actions"><button type="button" class="ghost" data-act="source" data-arg="${selectedGood.id}">Sources →</button><button type="button" class="ghost" data-act="workplaces" data-arg="stockpile,storehouse">Storage →</button>${FOODS.includes(selectedGood.id) || CATEGORIES.drink.members.includes(selectedGood.id) ? '<button type="button" class="ghost" data-act="food-rules">Food rules →</button>' : ''}</div></div>` : '';
   const show = (a: Account) => a.lines.length > 0 || a.stock >= 1;
   const accounts: [Account, InputKey][] = [[e.food, 'meal'], [e.wood, 'wood'], ...([[e.planks, 'planks'], [e.drinks, 'drink'], [e.remedies, 'remedy']] as [Account, InputKey][]).filter(([a]) => show(a))];
-  const jobs = e.jobs.sort((a, z) => (z.slots - z.workers) - (a.slots - a.workers)).map(j => {
-    const open = j.slots - j.workers;
-    return `<button type="button" class="job-row" data-act="workplaces" data-arg="${j.def}"><span><b>${icon(j.def)} ${esc(j.name)}</b><small>${j.workers}/${j.slots}${open && j.best ? ` · ${esc(first(j.best.c))} fits (${esc(SKILL_NAMES[j.job].toLowerCase())} ${j.best.skill}${j.best.c.likes === j.job ? ' ♥' : ''})` : ''}</small></span>${open ? `<em class="open">${open} open</em>` : '<em>full</em>'}</button>`;
-  }).join('');
+  const goldIn = (k: string) => Math.round(w.flows[`gold:+${k}`] ?? 0), goldOut = Object.entries(w.flows).filter(([k]) => k.startsWith('gold:-')).reduce((n, [, v]) => n + v, 0);
+  const goldLine = ['rent', 'stipend', 'sell'].map(k => `${k === 'sell' ? 'sales' : k === 'stipend' ? 'Crown' : k} ${goldIn(k)}`).join(' · ');
+  return `<div id="account-gold" class="acct gold-acct"><div class="acct-head"><b>${icon('gold')}Gold</b><span>${Math.floor(w.gold)} · ${goldLine} · spent ${Math.round(goldOut)}</span></div></div>
+    ${w.perks.length ? `<details data-key="cornerstones"><summary>Cornerstones · ${w.perks.length}</summary><ul class="stones">${w.perks.map(p => `<li>${icon(CORNERSTONE_ICON[p] ?? 'cornerstone')}<span><b>${esc(PERK_BY_ID[p].name)}</b><small>${esc(PERK_BY_ID[p].desc)}${PERK_BY_ID[p].cost ? ` ${esc(PERK_BY_ID[p].cost!)}` : ''}</small></span></li>`).join('')}</ul></details>` : ''}
+    ${categoryDetail}${resourceDetail}${accounts.map(([a, k]) => accountCard(a, k, selected === k || !!selected && (membersOf(k).includes(selected as ResourceId) || k === 'meal' && FOODS.includes(selected as ResourceId)))).join('')}
+`;
+}
+/** how the laborers spend their day: hauling, building, cleaning, eating, idle */
+function laborBlock(w: World) {
+  const e = economy(w);
   const lt = e.laborTime;
   const pct = (k: string) => Math.round((lt[k] ?? 0) * 100);
   // share of their non-meal hours spent hauling, building or cleaning
@@ -1679,16 +1670,19 @@ function ledger(w: World, selected: InputKey | 'gold' | null = null) {
     : pct('idle') >= 20 ? 'Time to spare.'
     : 'A little slack.';
   const segs = ['hauling', 'building', 'cleaning', 'eating', 'idle'].map(k => `<b class="lt-${k}" style="width:${pct(k)}%"></b>`).join('');
-  const goldIn = (k: string) => Math.round(w.flows[`gold:+${k}`] ?? 0), goldOut = Object.entries(w.flows).filter(([k]) => k.startsWith('gold:-')).reduce((n, [, v]) => n + v, 0);
-  const goldLine = ['rent', 'stipend', 'sell'].map(k => `${k === 'sell' ? 'sales' : k === 'stipend' ? 'Crown' : k} ${goldIn(k)}`).join(' · ');
-  return `<div id="account-gold" class="acct gold-acct"><div class="acct-head"><b>${icon('gold')}Gold</b><span>${Math.floor(w.gold)} · ${goldLine} · spent ${Math.round(goldOut)}</span></div></div>
-    ${w.perks.length ? `<details data-key="cornerstones"><summary>Cornerstones · ${w.perks.length}</summary><ul class="stones">${w.perks.map(p => `<li>${icon(CORNERSTONE_ICON[p] ?? 'cornerstone')}<span><b>${esc(PERK_BY_ID[p].name)}</b><small>${esc(PERK_BY_ID[p].desc)}${PERK_BY_ID[p].cost ? ` ${esc(PERK_BY_ID[p].cost!)}` : ''}</small></span></li>`).join('')}</ul></details>` : ''}
-    ${categoryDetail}${resourceDetail}${accounts.map(([a, k]) => accountCard(a, k, selected === k || !!selected && (membersOf(k).includes(selected as ResourceId) || k === 'meal' && FOODS.includes(selected as ResourceId)))).join('')}
-    <h3>Jobs</h3><div class="joblist">${jobs || '<p class="muted">No workplaces yet.</p>'}</div>
-    <h3 id="ledger-laborers">Laborers <span class="muted">· ${e.laborers.length}</span></h3>
+  return `<h3 id="laborers">Laborers <span class="muted">· ${e.laborers.length}</span></h3>
     <div class="lt-bar">${segs}</div>
     <p class="lt-key">${['hauling', 'building', 'cleaning', 'eating', 'idle'].map(k => `<span class="lt-${k}"><i></i>${k} ${pct(k)}%</span>`).join('')}</p>
     <p class="prefs">${laborNote}</p>`;
+}
+
+/** which foods and drinks settlers may use; the rest are kept back for charters and feasts */
+function foodRules(w: World) {
+  return `<details data-key="food-rules"><summary id="food-rules">Food rules · ${w.forbidden.length} kept back</summary><p class="muted hint">Kept-back food and drink stay in storage for charters and feasts.</p>
+      <div class="foodrules">${([...FOODS, ...CATEGORIES.drink.members] as ResourceId[]).map(f => {
+        const on = !w.forbidden.includes(f), drink = CATEGORIES.drink.members.includes(f);
+        return `<button type="button" class="rule${on ? ' on' : ''}" data-act="food" data-arg="${f}" aria-label="${on ? 'Keep back' : drink ? 'Allow drinking' : 'Allow eating'} ${RESOURCES.find(r=>r.id === f)!.name}" aria-pressed="${on}">${icon(f)}${RESOURCES.find(r => r.id === f)!.name}<small>${on ? (drink ? '✓ Drink' : '✓ Eat') : '◇ Kept back'} · ${Math.floor(w.res[f])}</small></button>`;
+      }).join('')}</div></details>`;
 }
 
 // ---------- the work grid ----------

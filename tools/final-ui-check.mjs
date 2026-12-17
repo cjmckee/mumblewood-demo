@@ -73,7 +73,7 @@ try {
   assert.equal(await page.locator('#modal').isVisible(), false);
   assert.equal(await page.locator('#stage').evaluate(e => e.inert), false);
   const rules = await page.evaluate(() => JSON.stringify(window.__game.world.forbidden));
-  await page.evaluate(() => { const g = window.__game; g.ui.open = true; g.ui.tab = 'colonists'; g.ui.render(true); document.querySelector('[data-key=food-rules]').open = true; });
+  await page.evaluate(() => { const g = window.__game; g.ui.open = true; g.ui.tab = 'ledger'; g.ui.render(true); document.querySelector('[data-key=food-rules]').open = true; });
   await page.locator('[data-act=food][data-arg=berries]').click();
   assert.equal(await page.evaluate(() => JSON.stringify(window.__game.world.forbidden)), rules, 'inspection cannot change the completed town');
   await page.waitForTimeout(300);

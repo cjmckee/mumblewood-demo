@@ -36,18 +36,18 @@ for (const [device,width,height] of [['desktop',1440,900],['phone',390,844],['sm
   check(await state(()=>document.querySelector('[data-act=charter-toggle]').getAttribute('aria-expanded')==='false'),`${device}: charter preference survives reload`);
 
   check(await state(()=>{
-    const g=window.__game;g.ui.open=true;g.ui.tab='colonists';g.ui.render(true);
+    const g=window.__game;g.ui.open=true;g.ui.tab='ledger';g.ui.render(true);
     return ['apples','bread','hotpot'].every(id=>document.querySelector(`[data-act=food][data-arg=${id}]`));
   }),`${device}: all food controls exist`);
   await p.evaluate(()=>{ const g=window.__game;g.world.forbidden.push('bread');g.ui.render(true);document.querySelector('[data-key=food-rules]').open=true; });
   await p.locator('[data-act=food][data-arg=bread]').click();
   check(await state(()=>!window.__game.world.forbidden.includes('bread')),`${device}: reserved bread can be released`);
   check(await state(()=>{
-    const g=window.__game; const b=g.world.buildings.find(b=>b.def==='forager');b.off=[0,1,2,3];g.ui.tab='build';g.ui.detail=null;g.ui.buildMode='manage';g.ui.render(true);
+    const g=window.__game; const b=g.world.buildings.find(b=>b.def==='forager');b.off=[0,1,2,3];g.ui.tab='buildings';g.ui.detail=null;g.ui.render(true);
     return document.querySelector('.sheet-body').innerText.includes('Recipes off');
   }),`${device}: recipes off is not mislabeled as missing ingredients`);
   check(await state(()=>{
-    const g=window.__game;g.ui.sheetScroll.clear();g.ui.tab='build';g.ui.detail=null;g.ui.buildMode='catalog';g.ui.render(true);document.querySelector('.sheet-body').scrollTop=500;
+    const g=window.__game;g.ui.sheetScroll.clear();g.ui.tab='build';g.ui.detail=null;g.ui.render(true);document.querySelector('.sheet-body').scrollTop=500;
     document.querySelector('[data-act=tab][data-arg=colonists]').click();
     return document.querySelector('.sheet-body').scrollTop===0;
   }),`${device}: a different panel does not inherit Build scroll`);
@@ -63,10 +63,9 @@ for (const [device,width,height] of [['desktop',1440,900],['phone',390,844],['sm
   check(await state(()=>document.querySelector('#modal').contains(document.activeElement)),`${device}: Tab remains in dialog`);
   await p.keyboard.press('Escape');
   check(await state(()=>document.querySelector('#modal').hidden && document.activeElement?.dataset.act==='strain-open'),`${device}: Escape dismisses optional dialog and restores focus`);
-  await p.evaluate(()=>{const g=window.__game;g.ui.tab='ledger';g.ui.open=true;g.ui.detail=null;g.ui.render(true)});
-  await p.locator('.job-row').first().click();
-  check(await state(()=>window.__game.ui.tab==='build'&&document.querySelector('.sheet-body [data-act=building]')),`${device}: ledger jobs open a workplace chooser`);
-  await p.locator('.sheet-body [data-act=building]').first().click();
+  const cutter=await state(()=>{const g=window.__game;g.ui.tab='buildings';g.ui.open=true;g.ui.detail=null;g.ui.destination=null;g.ui.buildingFilter='all';g.ui.render(true);return g.world.buildings.find(b=>b.def==='woodcutter').uid;});
+  check(await state(()=>document.querySelectorAll('.sheet-body .bgroup').length>2&&document.querySelector('[data-act=tab][data-arg=buildings]').classList.contains('on')),`${device}: the Buildings tab lists the colony's buildings`);
+  await p.locator(`.sheet-body [data-act=building][data-arg="${cutter}"]`).first().click();
   check(await state(()=>window.__game.ui.detail?.kind==='building'&&document.querySelector('[data-act=assign]')),`${device}: chooser reaches staffing controls`);
   await p.evaluate(()=>{
     const g=window.__game,b=g.world.buildings.find(b=>b.def==='woodcutter');
@@ -98,9 +97,9 @@ for (const [device,width,height] of [['desktop',1440,900],['phone',390,844],['sm
   check(await state(()=>window.__game.world.buildings.find(b=>b.def==='kitchen').skip===undefined&&!document.querySelector('.ropt')),`${device}: switching back on clears it, and the options close`);
   await p.evaluate(()=>{const g=window.__game,w=g.world;w.buildings=w.buildings.filter(b=>b.def!=='kitchen');g.ui.detail=null;g.ui.render(true)});
   check(await state(()=>{
-    const g=window.__game;g.ui.open=true;g.ui.tab='issues';g.ui.detail=null;g.world.res.wood=0;g.ui.render(true);
-    const c=document.querySelector('[data-act=fix]');if(!c)return false;const before=JSON.stringify(g.world);c.click();return JSON.stringify(g.world)===before && g.ui.tab==='build';
-  }),`${device}: a concern navigates without spending or reassigning`);
+    const g=window.__game;g.ui.open=false;g.ui.detail=null;g.world.res.wood=0;g.ui.render(true);
+    const c=document.querySelector('#alerts [data-act=alert]');if(!c)return false;const before=JSON.stringify(g.world);c.click();return JSON.stringify(g.world)===before && g.ui.open;
+  }),`${device}: an alert navigates without spending or reassigning`);
   await p.evaluate(()=>{
     const g=window.__game;const c=g.world.colonists.find(c=>!c.left);c.illness={name:'Test illness',severity:50};c.hunger=0;c.bed=null;
     g.ui.tab='colonists';g.ui.open=true;g.ui.detail={kind:'colonist',id:c.id};g.ui.render(true);
