@@ -121,6 +121,7 @@ export const GUIDE_TEXT = {
   mood: 'Happy settlers work well. Unhappy ones stop working, and very unhappy ones leave.',
   work: 'Settlers choose their own jobs. 1 comes first. Tap a number to change it.',
   research: 'Research adds new buildings. Pick one.',
+  play: 'Press play to let them build it.',
   study: 'Choose who studies at the desk.',
   ready: 'Camp is ready. The first charter comes tomorrow morning.',
   blueprint: 'Pick a new building for your town. Working on a charter earns you more.',
@@ -476,7 +477,7 @@ export class UI {
         try { localStorage.setItem(CHARTER_DISPLAY_KEY, String(this.charterCollapsed)); } catch { /* Keep the session preference. */ }
         break;
       case 'help': this.help = arg; break;
-      case 'guide-start': this.guideSet('on'); break;
+      case 'guide-start': this.guideSet('on'); this.speed = 0; this.onSpeed(0); break; // the tour runs paused; the player presses play when there's building to do
       case 'guide-skip': this.guideSet('off'); break;
       case 'guide-next': this.guideSee(arg); break;
       case 'guide-replay': this.guideSet('new', true); this.open = false; this.detail = null; break;
@@ -689,7 +690,8 @@ export class UI {
     }
     if (open('research')) {
       const desk = w.buildings.find(b => b.def === 'desk' && b.built);
-      if (!desk || !w.research?.current) return null;
+      // the desk needs building: the tour is paused, so point at play
+      if (!desk || !w.research?.current) return this.speed === 0 && !desk ? { sel: '#hud [data-act=speed][data-arg="1"]', text: GUIDE_TEXT.play } : null;
       if (this.detail?.kind === 'building' && this.detail.id === desk.uid) return { sel: `#sheet [data-act=assign][data-arg$=":${desk.uid}"]`, text: GUIDE_TEXT.study };
       return { sel: this.open && this.tab === 'research' && !this.detail ? '.rcur [data-act=desk]' : '#sheet [data-act=tab][data-arg=research]' };
     }
@@ -1001,6 +1003,9 @@ export class UI {
 
   /** the Research tab's badge: how far the study is, or ! when it's stalled */
   private researchBadge(w: World) {
+    // during the tour, the research tab stays quiet until the research step
+    const camp = this.guideActive(w) || this.guideWelcome(w) ? this.campItems(w) : null;
+    if (camp && camp.find(i => !i.done)?.id !== 'research') return '';
     const r = w.research, cur = r?.current ? RESEARCH_BY_ID[r.current] : undefined;
     if (!cur) return r && researchOpen(w).length ? '<em class="warn">!</em>' : '';
     const stalled = Object.keys(researchStillNeeds(w)).length > 0 || !desks(w).some(b => workersAt(w, b.uid).length);
