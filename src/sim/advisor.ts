@@ -170,7 +170,7 @@ export function assess(w: World): Concern[] {
         const d = BUILDINGS.find(x => x.draftable && !owns(w, x.id) && siteOk(w, x) && best(x.id, r) && (x.recipes ?? []).some(y => y.output === r && recipeReach(w, y).state !== 'never'));
         if (d) { fixes.push({ draft: d.id }); idea = `draft a ${name(d.id)} for ${goodName(r)}`; break; }
       }
-      add('taste', `${who2.length} don’t care for ${goodName(bad)}`, `They keep getting ${goodName(bad)} · each colonist’s page shows their favourite and least favourite`,
+      add('taste', `${who2.length} don’t care for ${goodName(bad)}`, `They keep getting ${goodName(bad)}`,
         idea || `another kind of ${cat}`, wt('taste'), who2.length, fixes);
     }
   }
@@ -236,8 +236,8 @@ export function assess(w: World): Concern[] {
   }
   if (who('cold')) add('cold', 'The hearth went cold', `Wood in storage: ${w.res.wood | 0} · choppers ${workersOf(w, 'woodcutter')}/${slotsOf(w, 'woodcutter')}`, 'more woodcutters: the hearth burns wood every night', wt('cold') * 1.5, who('cold'), [{ staff: 'woodcutter', n: workersOf(w, 'woodcutter') + 2 }, { build: 'woodcutter' }]);
   // ---- work ----
-  if (who('hated')) add('hated', `${who('hated')} hate their job`, 'Shown on each colonist: loves / hates', 'swap them for a laborer who doesn’t mind', wt('hated'), who('hated'), [{ reassign: 'hated' }]);
-  if (who('feud') || who('grumbler')) add('coworkers', `${who('feud') + who('grumbler')} can’t stand a coworker`, 'Shown on each colonist’s thoughts', 'split them up', wt('feud') + wt('grumbler'), who('feud') + who('grumbler'), [{ reassign: 'feud' }, { reassign: 'grumbler' }]);
+  if (who('hated')) add('hated', `${who('hated')} hate their job`, 'Each settler shows loves / hates', 'swap them for a laborer who doesn’t mind', wt('hated'), who('hated'), [{ reassign: 'hated' }]);
+  if (who('feud') || who('grumbler')) add('coworkers', `${who('feud') + who('grumbler')} can’t stand a coworker`, 'Shown in their thoughts', 'split them up', wt('feud') + wt('grumbler'), who('feud') + who('grumbler'), [{ reassign: 'feud' }, { reassign: 'grumbler' }]);
 
   // ---- things the HUD and building cards say ----
   for (const b of built(w)) {

@@ -77,7 +77,7 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 function preview(w: World, m: CharterMetric): ConditionPreview[] {
   const pop = alive(w).length;
   switch (m.kind) {
-    case 'population': return [{ text: plural(m.amount, 'colonist'), have: `${pop} now`, met: pop >= m.amount }];
+    case 'population': return [{ text: plural(m.amount, 'settler'), have: `${pop} now`, met: pop >= m.amount }];
     case 'avgMood': { const mood = Math.round(avgMood(w)); return [{ text: `mood ${m.amount}+ for a day`, have: `${mood} now`, met: mood >= m.amount }]; }
     case 'stock': {
       const have = Math.floor(m.resources.reduce((n, r) => n + w.res[r], 0));
@@ -122,7 +122,7 @@ function preview(w: World, m: CharterMetric): ConditionPreview[] {
       });
     }
     case 'longTable': return [
-      { text: plural(m.pop, 'colonist') + ' at one feast', have: `${pop} now`, met: pop >= m.pop },
+      { text: plural(m.pop, 'settler') + ' at one feast', have: `${pop} now`, met: pop >= m.pop },
       { text: 'a quality meal each', have: '', met: false, route: asRoute(routeAny(w, FEAST_MEALS)) },
       { text: 'a refined drink each', have: '', met: false, route: asRoute(routeAny(w, FEAST_DRINKS)) },
     ];
