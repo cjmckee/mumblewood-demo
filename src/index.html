@@ -140,6 +140,11 @@ h3.first { margin-top: 4px; }
 .mood-big { display: grid; justify-items: end; }
 .mood-big b { font-size: 30px; line-height: 1; font-variant-numeric: tabular-nums; }
 .mood-big small { color: var(--muted); font-size: 11px; }
+.p-alert { display: flex; align-items: center; gap: 10px; margin: 10px 0 0; padding: 4px 4px 4px 10px; border-radius: 8px; background: #292d22; color: var(--warn); font-size: 13px; font-weight: 600; }
+.p-alert.red { background: rgba(224, 105, 74, .14); color: #f3b39f; }
+.p-alert > span { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.p-alert .glyph, .p-alert svg { width: 16px; height: 16px; }
+.p-alert .ghost { margin: 0; }
 .warnline { margin: 10px 0 0; padding: 8px 10px; border-radius: 8px; background: rgba(224, 105, 74, .14); color: #f3b39f; font-size: 13px; }
 .traits { display: grid; gap: 6px; margin-top: 12px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 .trait { background: #222823; border-radius: 10px; padding: 8px 10px; display: grid; gap: 2px; }
@@ -176,7 +181,6 @@ h3.first { margin-top: 4px; }
 .concern b { font-size: 13.5px; }
 .concern small { color: var(--muted); font-size: 12px; }
 .concern span { font-size: 12.5px; color: var(--accent); }
-.ledger { display: grid; gap: 6px; margin: 4px 0 10px; }
 .lg-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) 36px; align-items: center; gap: 8px; font-size: 13px; }
 .lg-row i { display: block; height: 8px; border-radius: 4px; background: #2c332b; overflow: hidden; }
 .lg-row i b { display: block; height: 100%; border-radius: 4px; }
@@ -186,12 +190,10 @@ h3.first { margin-top: 4px; }
 .lg-good b { background: var(--good); } .lg-good em { color: var(--good); }
 .lg-bad b { background: var(--bad); } .lg-bad em { color: var(--bad); }
 .lg-wear b { background: var(--wear); } .lg-wear em, .lg-wear span { color: var(--wear); }
-.lg-sum { margin: 2px 0 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
     .comforts { font-size: 12px; margin: 4px 0 0; color: var(--muted, #8a8070); line-height: 1.5; }
     .comforts span { white-space: nowrap; margin-right: 6px; }
     .comforts .ok { color: #5a8a4a; }
     .comforts .miss { color: #a0604a; }
-.lg-sum b { color: var(--text); }
 .rels { display: flex; flex-wrap: wrap; gap: 6px; }
 .rel { font-size: 12px; padding: 4px 10px; border-radius: 999px; background: #262d26; }
 .rel.love { color: var(--love); } .rel.friend { color: var(--good); } .rel.rival { color: var(--bad); }

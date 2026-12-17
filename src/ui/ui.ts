@@ -693,7 +693,7 @@ export class UI {
     }
     if (!seen.includes('mood')) {
       if (person) return seen.includes('wants') || !this.root.querySelector('#sheet .wants')
-        ? { sel: '#sheet .ledger', text: GUIDE_TEXT.mood, next: 'mood' } : { sel: '#sheet .wants', text: GUIDE_TEXT.wants, next: 'wants' };
+        ? { sel: '#sheet .thoughts', text: GUIDE_TEXT.mood, next: 'mood' } : { sel: '#sheet .wants', text: GUIDE_TEXT.wants, next: 'wants' };
       return { sel: colonists || '#sheet [data-act=colonist]' };
     }
     if (!seen.includes('work')) {
@@ -998,7 +998,7 @@ export class UI {
     return `<div class="list-head"><span class="stats"><span title="Settlers">${PERSON_GLYPH}${alive(w).length}</span><span title="Beds">${icon('leanto')}${beds(w)}</span><span title="Laborers: build, haul, clean">${LABORER_GLYPH}${laborers(w).length}</span><span title="Average mood">${MOOD_GLYPH}${Math.round(avgMood(w))}</span></span>
       <button type="button" class="ghost" data-act="auto">Reset work</button></div>
       <div class="segs two">${(['list', 'work'] as const).map(v => `<button type="button" class="seg${this.colonistView === v ? ' on' : ''}" data-act="colonist-view" data-arg="${v}" aria-pressed="${this.colonistView === v}">${v === 'list' ? 'People' : 'Work'}</button>`).join('')}</div>
-      <div class="filters">${selectHtml('colonist-filter', 'Show settlers', this.colonistFilter, [['all','Everyone'],['ill','Ill'],['hungry','Hungry'],['unhoused','No bed'],['sulking','Sulking'],['free','No job']])}${selectHtml('colonist-sort', 'Sort settlers', this.colonistSort, [['mood','Lowest mood'],['name','Name']])}</div>${concernCards(w)}${this.peopleFilter ? '<button type="button" class="ghost" data-act="tab" data-arg="colonists">Show everyone</button>' : ''}<div class="rows">${rows || '<p class="empty">Nobody matches.</p>'}</div>
+      <div class="filters">${selectHtml('colonist-filter', 'Show settlers', this.colonistFilter, [['all','Everyone'],['ill','Ill'],['hungry','Hungry'],['unhoused','No bed'],['sulking','Sulking'],['free','No job']])}${selectHtml('colonist-sort', 'Sort settlers', this.colonistSort, [['mood','Lowest mood'],['name','Name']])}</div>${this.peopleFilter ? '<button type="button" class="ghost" data-act="tab" data-arg="colonists">Show everyone</button>' : ''}<div class="rows">${rows || '<p class="empty">Nobody matches.</p>'}</div>
       <details data-key="food-rules"><summary id="food-rules">Food rules · ${w.forbidden.length} kept back</summary><p class="muted hint">Kept-back food and drink stay in storage for charters and feasts.</p>
       <div class="foodrules">${([...FOODS, ...CATEGORIES.drink.members] as ResourceId[]).map(f => {
         const on = !w.forbidden.includes(f), drink = CATEGORIES.drink.members.includes(f);
@@ -1010,7 +1010,7 @@ export class UI {
     const c = colonistById(w, id);
     if (!c || c.left) return `<p class="empty">This settler has left.</p><button type="button" class="ghost" data-act="back">Back</button>`;
     const traits = c.traits.map(t => `<div class="trait"><b>${TRAIT_BY_ID[t].name}</b><span>${esc(TRAIT_BY_ID[t].desc)}</span></div>`).join('');
-    const thoughts = c.thoughts.map(t => `<li class="${t.value >= 0 ? 'pos' : 'neg'}${t.label.startsWith('The frontier') ? ' wear' : ''}"><span>${logText(w,t.label)}</span><b>${t.value > 0 ? '+' : '−'}${Math.abs(Math.round(t.value))}</b></li>`).join('');
+    const thoughts = [...c.thoughts].sort((a, b) => a.value - b.value).map(t => `<li class="${t.value >= 0 ? 'pos' : 'neg'}${t.label.startsWith('The frontier') ? ' wear' : ''}"><span>${logText(w,t.label)}</span><b>${t.value > 0 ? '+' : '−'}${Math.abs(Math.round(t.value))}</b></li>`).join('');
     const others = alive(w).filter(o => o.id !== c.id).map(o => ({ o, v: opinion(w, c.id, o.id) }));
     const friends = others.filter(x => x.v > 25).sort((a, b) => b.v - a.v).slice(0, 3);
     const rivals = others.filter(x => x.v < -25).sort((a, b) => a.v - b.v).slice(0, 3);
@@ -1022,20 +1022,18 @@ export class UI {
     ].join('') || '<span class="muted">No friends or rivals yet.</span>';
     const job = buildingByUid(w, c.job), trade = tradeOf(w, c);
     const illness = c.illness ? `<section class="urgent"><b>✚ ${esc(c.illness.name)} · ${Math.round(c.illness.severity)}/100</b>${meter(c.illness.severity, 'Illness severity')}<div class="actions"><button type="button" class="ghost" data-act="need" data-arg="health">${esc(buildingDestination(w, 'clinic', true).label)} →</button></div><small>${c.illness.contagious ? 'At 100, this illness can be fatal.' : 'At 100, leaves for treatment.'}</small></section>` : '';
-    const personalFixes = assess(w).filter(issue=>issue.personIds.includes(c.id) && issue.fixes.length).slice(0,2);
-    const remedies = personalFixes.map(issue=>`<button type="button" class="ghost" data-act="fix" data-arg="${issue.id}:0">${esc(fixDestination(w,issue.fixes[0]).label)} →</button>`).join('');
-    const worst = [...c.thoughts].filter(t => t.value < 0 && !t.label.startsWith('The frontier')).sort((a,b) => a.value - b.value)[0];
+    const top = this.rankedIssues(w).find(issue => issue.personIds.includes(c.id));
+    const alertLine = top ? `<div class="p-alert ${top.level}"><span>${alertLabel(top)}</span>${top.fixes.length ? `<button type="button" class="ghost" data-act="fix" data-arg="${top.id}:0">${esc(fixDestination(w, top.fixes[0]).label)} →</button>` : ''}</div>` : '';
     return `<div class="detail">
       <div class="d-head"><button type="button" class="ghost back" data-act="back">← Settlers</button></div>
       <div class="who-big">${avatar(c,'avatar-large')}<div><h2>${esc(c.name)}</h2><p>${esc(activityText(w, c))}</p></div>
         <div class="mood-big ${moodClass(c.mood, c.sulking)}" title="Mood ${Math.round(c.mood)}, heading to ${Math.round(c.moodTarget)}"><b>${Math.round(c.mood)}</b>${MOOD_TREND[moodDirection(c)] ? `<small>${MOOD_TREND[moodDirection(c)]} ${Math.round(c.moodTarget)}</small>` : ''}</div></div>
-      ${c.sulking ? '<p class="warnline">☁ Sulking · works again above mood 32</p>' : c.mood < 15 ? '<p class="warnline">⚠ May leave</p>' : ''}${illness}
-      ${worst ? `<p class="warnline">${logText(w,worst.label)} <b>−${Math.abs(Math.round(worst.value))}</b></p>` : ''}
-      <div class="actions">${remedies}${job ? `<button type="button" class="ghost" data-act="building" data-arg="${job.uid}">${icon(job.def)} ${esc(BUILDING_BY_ID[job.def].name)} →</button>` : ''}${c.bed != null ? `<button type="button" class="ghost" data-act="building" data-arg="${c.bed}">⌂ Home →</button>` : '<button type="button" class="ghost" data-act="need" data-arg="shelter">⌂ Find a bed →</button>'}<button type="button" class="ghost" data-act="jobs">⚒ Work ↓</button></div>
+      ${breakingBanner(w, c)}${illness}${alertLine}
+      <div class="actions">${job ? `<button type="button" class="ghost" data-act="building" data-arg="${job.uid}">${icon(job.def)} ${esc(BUILDING_BY_ID[job.def].name)} →</button>` : ''}${c.bed != null ? `<button type="button" class="ghost" data-act="building" data-arg="${c.bed}">⌂ Home →</button>` : '<button type="button" class="ghost" data-act="need" data-arg="shelter">⌂ Find a bed →</button>'}<button type="button" class="ghost" data-act="jobs">⚒ Work ↓</button></div>
       <p class="prefs">${icon('coats')} ${(c.coatHours ?? 0) > 0 ? `${c.coatStoredAt != null ? 'Coat stored' : 'Warm coat'} · ${Math.ceil(c.coatHours! / 24)} days of wear` : 'No coat'} <button type="button" class="text-link" data-act="source" data-arg="coats">Coat supply →</button></p>
-      ${(c.wants ?? []).length ? `<h3>Wants</h3><p class="traits wants">${wantChips(w, c)}</p>` : ''}
-      ${breakingBanner(w, c)}<h3>Mood</h3>${moodLedger(w, c)}<ul class="thoughts">${thoughts}</ul>
       <h3 id="person-jobs">Work <small class="muted">· now ${esc(nowDoing(w, c))}</small></h3>${prioRow(w, c)}<p class="muted hint">1 first · 4 last · blank never</p>
+      ${(c.wants ?? []).length ? `<h3>Wants</h3><p class="traits wants">${wantChips(w, c)}</p>` : ''}
+      <h3>Mood <small class="muted">→ ${Math.round(c.moodTarget)}</small></h3><ul class="thoughts">${thoughts || '<li class="muted">Nothing on their mind.</li>'}</ul>${comfortLine(w, c)}
       <details data-key="skills"><summary>Skills</summary><p class="prefs">♥ ${JOB_NAMES[c.likes]} · × ${JOB_NAMES[c.dislikes]}${tasteLine(c)} · hunger ${Math.round(c.hunger)} · fun ${Math.round(c.fun)}</p><div class="skills">${skillKinds(c).map(k => `<div class="skill${k === c.likes ? ' fav' : ''}"><span>${SKILL_NAMES[k]}</span><i><b style="width:${c.skills[k] * 10}%"></b></i><em>${Math.floor(c.skills[k])}</em></div>`).join('')}</div></details>
       <details data-key="traits"><summary>Traits · joined day ${c.joinedDay}</summary><div class="traits">${traits}</div></details>
       <details data-key="relationships"><summary>Friends & rivals</summary><div class="rels">${rel}</div></details>
@@ -1583,15 +1581,6 @@ function storeLabel(b: Building) {
   return `${b.allow.length} kinds`;
 }
 
-function moodLedger(w: World, c: Colonist) {
-  const wear = c.thoughts.filter(t => t.label.startsWith('The frontier')).reduce((n, t) => n + t.value, 0);
-  const good = c.thoughts.filter(t => t.value > 0).reduce((n, t) => n + t.value, 0);
-  const bad = c.thoughts.filter(t => t.value < 0 && !t.label.startsWith('The frontier')).reduce((n, t) => n + t.value, 0);
-  const scale = Math.max(40, good, -bad, -wear);
-  const row = (label: string, v: number, cls: string) => `<div class="lg-row ${cls}"><span>${label}</span><i><b style="width:${Math.min(100, Math.abs(v) / scale * 100)}%"></b></i><em>${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v))}</em></div>`;
-  return `<div class="ledger">${row('Good things', good, 'lg-good')}${row('Gripes', bad, 'lg-bad')}${row('Strain', wear, 'lg-wear')}
-    <p class="lg-sum">50 ${good >= 0 ? '+' : '−'} ${Math.abs(Math.round(good))} − ${Math.abs(Math.round(bad))} − ${Math.abs(Math.round(wear))} → heading to <b>${Math.round(c.moodTarget)}</b></p>${comfortLine(w, c)}</div>`;
-}
 /** when the next blueprint draft comes, with earned drafts: at each third of the charter's progress */
 function draftLine(steps: ReturnType<typeof draftSteps>) {
   if (!steps) return '';
@@ -1613,6 +1602,20 @@ function concernCards(w: World) {
   return `<div class="issue-summary ${top.level}"><button type="button" class="is-open" data-act="tab" data-arg="issues" aria-label="${all.length} alerts; the top one: ${esc(title)}"><span class="is-count">${TAB_GLYPH.issues}${all.length}</span><span class="idot"></span><span class="is-title">${esc(title)}</span><span class="ifacts">${concernFacts(w, top)}</span></button>${ui.fixButtonFor(w, top)}</div>`;
 }
 let currentUI: UI | null = null;
+const MOOD_GLYPH_ID = '__mood';
+/** a concern as a short alert: an icon and two or three words */
+const ALERT: Record<string, [string, string]> = {
+  hungry: ['rawFood', 'Hungry'], raw: ['meal', 'Raw food'], taste: ['meal', 'Bland food'], table: ['dining', 'No table'], filthy: ['dining', 'Dirty hall'],
+  bored: ['tavern', 'Bored'], ale: ['drink', 'No drinks'], winter: ['wood', 'Winter stores'], coldhomes: ['leanto', 'Cold homes'], beds: ['leanto', 'No bed'],
+  vain: ['cottage', 'Wants a cottage'], ugly: ['flowerbed', 'Ugly'], sick: ['clinic', 'Sick'], cold: ['hearth', 'Hearth out'], hated: ['woodcutter', 'Hates job'],
+  coworkers: ['woodcutter', 'Feud'], desk: ['desk', 'Desk empty'], storage: ['stockpile', 'Storage full'], spoiling: ['stockpile', 'Food spoiling'],
+  planks: ['fine', 'No materials'], wood: ['wood', 'Low wood'], foodflow: ['rawFood', 'Food falling'], woodflow: ['wood', 'Wood falling'],
+  stretched: ['stockpile', 'Laborers busy'], slack: ['stockpile', 'Laborers idle'], leaving: ['leanto', 'May leave'], moodcharter: [MOOD_GLYPH_ID, 'Mood too low'],
+};
+function alertLabel(c: { id: string; title: string }) {
+  const a = ALERT[c.id];
+  return a ? `${a[0] === MOOD_GLYPH_ID ? MOOD_GLYPH : icon(a[0])}${esc(a[1])}` : esc(c.title.replace(/^\d+\s+/, '').replace(/^./, ch => ch.toUpperCase()));
+}
 /** the numbers behind a concern, as icons: what's in store, who's working, how long it lasts */
 function concernFacts(w: World, c: Ranked) {
   const fact = (ico: string, text: string, bad = false) => `<span class="ifact${bad ? ' bad' : ''}">${ico}${text}</span>`;
@@ -1726,9 +1729,8 @@ function breakingBanner(w: World, c: Colonist) {
   if (insp) return `<p class="banner good">★ Inspired for ${Math.ceil((c.inspiredUntil! - w.hour))}h: ${insp === 'speed' ? 'working 50% faster' : 'every batch they finish makes one extra'}.</p>`;
   if (c.sulking) return `<p class="banner bad">${esc(BREAK_LABEL[c.breakKind ?? 'sulk'] ?? 'Sulking')} until about ${String(Math.floor((c.breakUntil ?? w.hour) % 24)).padStart(2, '0')}:00.</p>`;
   if (c.mood >= GRUMBLE) return '';
-  const worst = c.thoughts.filter(t => t.value < 0).sort((a, b) => a.value - b.value).slice(0, 3);
   const next = c.mood < BREAKING ? `Near breaking · below ${breakPoint(c)} they'll ${BREAK_VERB[breakKindFor(w, c)]}` : 'Grumbling · works slower, sours others';
-  return `<div class="banner ${c.mood < BREAKING ? 'bad' : 'warn'}"><p>${esc(next)}</p><ul>${worst.map(t => `<li>${esc(t.label)} <b>${t.value}</b></li>`).join('')}</ul></div>`;
+  return `<p class="banner ${c.mood < BREAKING ? 'bad' : 'warn'}">${esc(next)}</p>`;
 }
 const BREAK_VERB: Record<string, string> = { sulk: 'sulk and refuse to work', binge: 'binge on the best meals in store', bender: 'drink the colony dry and be laid up', wander: 'storm off into the woods', brawl: 'pick a fight with whoever they like least', smash: 'smash up their workshop' };
 

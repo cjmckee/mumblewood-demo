@@ -33,7 +33,12 @@ export function buildingDestination(w: World, def: string, staff = false): Desti
 export function fixDestination(w: World, fix: Fix): Destination {
   if ('build' in fix || 'draft' in fix) return buildingDestination(w, 'build' in fix ? fix.build : fix.draft);
   if ('staff' in fix) return buildingDestination(w, fix.staff, true);
-  if ('research' in fix) return buildingDestination(w, 'desk', true);
+  if ('research' in fix) {
+    // a study, not a building: name the study and open the research list (or the desk to build, if there's none)
+    const r = RESEARCH.find(x => x.id === fix.research);
+    if (!w.buildings.some(b => b.def === 'desk')) return { kind: 'catalog', def: 'desk', label: 'Build research desk' };
+    return { kind: 'research', label: `Study ${r?.name ?? 'it'}` };
+  }
   if ('relaxFoodRules' in fix) return { kind: 'food', label: 'Food rules' };
   return { kind: 'people', label: 'Review jobs' };
 }
