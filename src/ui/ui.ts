@@ -1230,7 +1230,7 @@ export class UI {
       staff += `<p class="prefs">Sleeps ${def.beds}${sleepers ? `: ${sleepers}` : ''}.</p>`;
     }
     return `<div class="detail"><div class="d-head"><button type="button" class="ghost back" data-act="back">← Buildings</button></div>
-      <h2 class="bh">${icon(def.id, 'hico')}${esc(def.name)}${snowChip(def.id)}</h2><p class="blurb">${esc(def.blurb)}</p>${pauseRow(w, b)}${recipe}${staff}</div>`;
+      <h2 class="bh">${icon(def.id, 'hico')}${esc(def.name)}${snowChip(def.id)}</h2><p class="blurb">${esc(def.blurb)}</p>${pauseRow(w, b)}${staff}${recipe}</div>`;
   }
 
   private deskLines(w: World) {
