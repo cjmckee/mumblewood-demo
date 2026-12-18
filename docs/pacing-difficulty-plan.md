@@ -118,17 +118,20 @@ Three structural floors:
 - **The finale builds two deep chains at once.** It needs 30 materials, a quality meal per settler and a quality drink
   per settler, worked only by settlers at mood 55+.
 
-Pacing what-ifs (20 seeds):
+Pacing what-ifs (20 seeds; win % moves about ±11 points by chance at this size):
 
-| Change | Expert c1 / c2 / win | Expert win % | Casual + foreman c2 / win % |
-| --- | --- | ---: | --- |
-| none | 11.2 / 27.3 / 47.3 | 77% | 28.8 / 20% |
-| recruits every 2 days | 8.7 / 25.2 / 47.5 | 75% | 33.8 / 15% |
-| … and charter goals ×0.6 | 6.7 / 19.8 / 45.8 | 85% | 33.8 / 25% |
-| … and a finale that takes good fare | 6.7 / 19.8 / 31.7 | 70% | 33.8 / 20% |
+| Change | Expert c1 / c2 / win | Expert win % | Engaged + foreman c1 / c2 / win, win % | Casual + foreman c1 / c2 / win, win % |
+| --- | --- | ---: | --- | --- |
+| none | 11.2 / 27.3 / 47.3 | 77% | 9.4 / 35.5 / 51.7, 50% | 12.3 / 40.4 / 54.4, 35% |
+| recruits every 2 days | 8.7 / 25.2 / 47.5 | 75% | 9.5 / 30.5 / 50.8, 65% | 13.5 / 41.8 / 53.8, 45% |
+| … and charter goals ×0.6 | 6.7 / 19.8 / 45.8 | 85% | 9.4 / 29.3 / 46.8, 45% | 9.5 / 28.8 / 49.8, 70% |
+| … and a finale that takes good fare | 6.7 / 19.8 / 31.7 | 70% | 9.4 / 29.4 / 45.4, 25% | 9.5 / 28.8 / 45.6, 35% |
 
-The expert's win falls to day 32 (45 minutes at 1x) only once the finale is lighter. For casual play the bottleneck is
-charter 2 (three-step chains at mood 55+), so knob-turning alone won't fix it.
+The expert's win falls to day 32 (45 minutes at 1x) only once the finale is lighter. With the foreman, smaller charter
+goals bring charter 2 forward by 6–12 days, and the lighter finale on top, the win moves only from day 52–54 to day 45–46. The good-fare finale doesn't
+shorten foreman runs and seems to cost wins. One possible cause: the foreman and the non-expert build choices follow
+the shipped finale's routes, not the lighter one's. Charter 2 to the win still takes about 16 days whatever the knobs,
+so phase 4 needs a finale built for the foreman, not just a lighter tier.
 
 Side note: the opening card says "It's late summer. Winter comes in about two weeks", but the scenario starts on
 spring day 1 (the README says summer 1). With 10-day seasons, a run shorter than 30 days from a spring start never sees
