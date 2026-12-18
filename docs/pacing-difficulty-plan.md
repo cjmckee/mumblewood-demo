@@ -128,7 +128,8 @@ Pacing what-ifs (20 seeds; win % moves about ±11 points by chance at this size)
 | … and a finale that takes good fare | 6.7 / 19.8 / 31.7 | 70% | 9.4 / 29.4 / 45.4, 25% | 9.5 / 28.8 / 45.6, 35% |
 
 The expert's win falls to day 32 (45 minutes at 1x) only once the finale is lighter. With the foreman, smaller charter
-goals bring charter 2 forward by 6–12 days, and the lighter finale on top, the win moves only from day 52–54 to day 45–46. The good-fare finale doesn't
+goals bring charter 2 forward by 6–12 days. Even with the lighter finale on top, the win moves only from day 52–54
+to day 45–46. The good-fare finale doesn't
 shorten foreman runs and seems to cost wins. One possible cause: the foreman and the non-expert build choices follow
 the shipped finale's routes, not the lighter one's. Charter 2 to the win still takes about 16 days whatever the knobs,
 so phase 4 needs a finale built for the foreman, not just a lighter tier.
