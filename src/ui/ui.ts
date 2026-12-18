@@ -115,11 +115,11 @@ export const GUIDE_TEXT = {
     lines: ['Your settlers have reached the frontier. Today, make camp.', 'Tomorrow the Crown sends your first charter. Finish three charters to win.'],
     go: 'Show me', skip: 'Skip tour',
   },
-  items: { desk: 'Place a research desk', meet: 'Meet a settler', work: 'Set their work', research: 'Start research' },
+  items: { desk: 'Place a research desk', meet: 'Meet a settler', work: 'See their work', research: 'Start research' },
   place: 'Pick a spot. Settlers bring the wood and build it.',
   wants: 'Each settler wants a few things. Meet their wants to lift their mood.',
   mood: 'Happy settlers work well. Unhappy ones stop working, and very unhappy ones leave.',
-  work: 'Settlers choose their own jobs. 1 comes first. Tap a number to change it.',
+  work: 'The foreman gives everyone work the charter needs. 1 comes first. Tap a number to set it yourself.',
   research: 'Research adds new buildings. Pick one.',
   play: 'Press play to let them build it.',
   study: 'Choose who studies at the desk.',
@@ -575,7 +575,14 @@ export class UI {
         this.send({ type: 'storageFilter', building: b.uid, allow: next }); break;
       }
       case 'food': { const f = arg as ResourceId; this.send({ type: 'foodRule', food: f, allowed: w.forbidden.includes(f) }); break; }
-      case 'auto': this.send({ type: 'autoAssign' }); this.toast('Work reset.'); break;
+      case 'auto': this.send({ type: 'autoAssign' }); this.toast(w.foreman ? 'Work reset. The foreman has everyone again.' : 'Work reset.'); break;
+      case 'foreman': this.send({ type: 'foreman', on: arg === 'on' }); this.toast(arg === 'on' ? 'The foreman is back at work.' : 'The foreman steps aside. Work is all yours.'); break;
+      case 'hand-back': {
+        const [k, id] = arg.split(':');
+        if (k === 'all') { for (const c of alive(w)) if (c.handSet) this.send({ type: 'handBack', colonist: c.id }); for (const b of w.buildings) if (b.handPrio || b.handRecipes) this.send({ type: 'handBack', building: b.uid }); }
+        else this.send(k === 'c' ? { type: 'handBack', colonist: Number(id) } : { type: 'handBack', building: Number(id) });
+        this.toast('Handed back to the foreman.'); break;
+      }
       case 'resolve': this.send({ type: 'resolve', option: Number(arg) }); this.lastModal = ''; break;
       case 'reroll': { const err = this.send({ type: 'reroll' }); if (err) this.toast(err); this.lastModal = ''; break; }
       case 'trade-buy': { const [r, n] = arg.split(':'); const err = this.send({ type: 'buy', res: r as ResourceId, n: Number(n) }); if (err) this.toast(err); this.lastModal = ''; break; }
@@ -684,8 +691,10 @@ export class UI {
       return { sel: colonists || '#sheet [data-act=colonist]' };
     }
     if (!seen.includes('work')) {
-      if (person) return { sel: '#sheet .prow', text: GUIDE_TEXT.work };
-      if (!colonists && this.colonistView === 'work') return { sel: '#sheet .wgrid', text: GUIDE_TEXT.work };
+      // with the foreman on, the step is to see it, not to take someone over: it finishes on Next
+      const next = w.foreman ? { next: 'work' } : {};
+      if (person) return { sel: '#sheet .prow', text: GUIDE_TEXT.work, ...next };
+      if (!colonists && this.colonistView === 'work') return { sel: '#sheet .wgrid', text: GUIDE_TEXT.work, ...next };
       return { sel: colonists || '[data-act=colonist-view][data-arg=work]' };
     }
     if (open('research')) {
@@ -1037,7 +1046,7 @@ export class UI {
       ${breakingBanner(w, c)}${illness}${alertLine}
       <div class="actions">${job ? `<button type="button" class="ghost" data-act="building" data-arg="${job.uid}">${icon(job.def)} ${esc(BUILDING_BY_ID[job.def].name)} →</button>` : ''}${c.bed != null ? `<button type="button" class="ghost" data-act="building" data-arg="${c.bed}">⌂ Home →</button>` : '<button type="button" class="ghost" data-act="need" data-arg="shelter">⌂ Find a bed →</button>'}<button type="button" class="ghost" data-act="jobs">⚒ Work ↓</button></div>
       <p class="prefs">${icon('coats')} ${(c.coatHours ?? 0) > 0 ? `${c.coatStoredAt != null ? 'Coat stored' : 'Warm coat'} · ${Math.ceil(c.coatHours! / 24)} days of wear` : 'No coat'} <button type="button" class="text-link" data-act="source" data-arg="coats">Coat supply →</button></p>
-      <h3 id="person-jobs">Work <small class="muted">· now ${esc(nowDoing(w, c))}</small></h3>${prioRow(w, c)}<p class="muted hint">1 first · 4 last · blank never</p>
+      <h3 id="person-jobs">Work <small class="muted">· now ${esc(nowDoing(w, c))}</small></h3>${prioRow(w, c)}<p class="muted hint">1 first · 4 last · blank never${w.foreman ? (c.handSet ? ` · ${HAND_GLYPH} set by you <button type="button" class="text-link" data-act="hand-back" data-arg="c:${c.id}">Hand back to the foreman</button>` : ' · the foreman sets this; tap a number to set it yourself') : ''}</p>
       ${(c.wants ?? []).length ? `<h3>Wants</h3><p class="traits wants">${wantChips(w, c)}</p>` : ''}
       <h3>Mood <small class="muted">→ ${Math.round(c.moodTarget)}</small></h3><ul class="thoughts">${thoughts || '<li class="muted">Nothing on their mind.</li>'}</ul>${comfortLine(w, c)}
       <details data-key="skills"><summary>Skills</summary><p class="prefs">♥ ${JOB_NAMES[c.likes]} · × ${JOB_NAMES[c.dislikes]}${tasteLine(c)} · hunger ${Math.round(c.hunger)} · fun ${Math.round(c.fun)}</p><div class="skills">${skillKinds(c).map(k => `<div class="skill${k === c.likes ? ' fav' : ''}"><span>${SKILL_NAMES[k]}</span><i><b style="width:${c.skills[k] * 10}%"></b></i><em>${Math.floor(c.skills[k])}</em></div>`).join('')}</div></details>
@@ -1050,10 +1059,11 @@ export class UI {
   private workGrid(w: World) {
     const people = alive(w).slice().sort((a, b) => a.name.localeCompare(b.name));
     const head = `<div class="wg-row wg-head"><span></span>${WORK_KINDS.map(k => `<span title="${WORK_LABEL[k]}">${icon(WORK_ICON[k])}<small>${WORK_LABEL[k]}</small></span>`).join('')}</div>`;
-    const rows = people.map(c => `<div class="wg-row"><button type="button" class="wg-who" data-act="colonist" data-arg="${c.id}" title="${esc(c.name)} · ${esc(nowDoing(w, c))}">${avatar(c, 'avatar-mini')}<small>${esc(first(c))}</small></button>${WORK_KINDS.map(k => prioCell(w, c, k)).join('')}</div>`).join('');
+    const rows = people.map(c => `<div class="wg-row"><button type="button" class="wg-who" data-act="colonist" data-arg="${c.id}" title="${esc(c.name)} · ${esc(nowDoing(w, c))}${w.foreman && c.handSet ? ' · set by you' : ''}">${avatar(c, 'avatar-mini')}<small>${w.foreman && c.handSet ? HAND_GLYPH : ''}${esc(first(c))}</small></button>${WORK_KINDS.map(k => prioCell(w, c, k)).join('')}</div>`).join('');
     return `<div class="segs two">${(['list', 'work'] as const).map(v => `<button type="button" class="seg${this.colonistView === v ? ' on' : ''}" data-act="colonist-view" data-arg="${v}" aria-pressed="${this.colonistView === v}">${v === 'list' ? 'People' : 'Work'}</button>`).join('')}</div>
+      ${foremanLine(w)}
       <div class="wgrid">${head}${rows}</div>
-      <p class="muted hint">1 first · 4 last · blank never · ♥ loves · × hates · corner: skill</p>
+      <p class="muted hint">1 first · 4 last · blank never · ♥ loves · × hates · corner: skill${w.foreman ? ` · ${HAND_GLYPH} set by you` : ''}</p>
       <button type="button" class="ghost" data-act="auto">Reset work</button>${laborBlock(w)}`;
   }
 
@@ -1177,7 +1187,7 @@ export class UI {
     // one row per recipe, in the order they're tried: order arrows, stars, inputs → output, the stock target, and a checkbox.
     // The one being made is tinted; one that's waiting rings the missing input and shows what would make it.
     const blocked0 = blockedReason(w, b);
-    let recipe = !recs.length ? '' : `<h3>Recipes</h3><div class="recipes">${orderedRecipes(b).map(({r, i}, position) => {
+    let recipe = !recs.length ? '' : `<h3>Recipes</h3>${w.foreman && recs.length > 1 ? `<p class="muted hint">${b.handRecipes ? `${HAND_GLYPH} Set by you. <button type="button" class="text-link" data-act="hand-back" data-arg="b:${b.uid}">Hand back to the foreman</button>` : 'Set by the foreman for the charter. Change one to set them yourself.'}</p>` : ''}<div class="recipes">${orderedRecipes(b).map(({r, i}, position) => {
           const on = recipeOn(b, i), now = on && r === cur && !blocked0;
           const missing = Object.keys(r.inputs).filter(k => on && optionsOf(b, k as InputKey).reduce((n, x) => n + w.res[x] + (b.inbox[x] ?? 0), 0) < (r.take[k as InputKey] ?? 0)) as InputKey[];
           const waiting = on && (missing.length > 0 || (r === cur && !!blocked0));
@@ -1223,7 +1233,7 @@ export class UI {
         return `<div class="row static">${avatar(c)}<span class="who">${personLink(c,false)}<small>${def.job ? `${SKILL_NAMES[def.job]} ${Math.floor(c.skills[def.job])} · ` : ''}${cw ? `now at ${esc(BUILDING_BY_ID[cw.def].name)}` : 'laborer'}${c.likes === def.job ? ' · ♥' : c.dislikes === def.job ? ' · ×' : ''}</small></span><button type="button" class="ghost" data-act="assign" data-arg="${c.id}:${b.uid}" ${bedridden(c) || c.sulking || c.errand != null ? 'disabled' : ''}>${bedridden(c) ? 'Ill' : c.sulking ? 'Sulking' : c.errand != null ? 'On errand' : 'Assign'}</button></div>`;
       }).join('') : '';
       const tradeN = def.job ? alive(w).filter(o => tradeOf(w, o) === def.job).length : 0;
-      const prio = `<div class="store-set"><h3>Staff first</h3><div class="segs">${([[2, 'High'], [1, 'Normal'], [0, 'Low']] as const).map(([v, l]) => `<button type="button" class="seg${workPrio(b) === v ? ' on' : ''}" data-act="work-prio" data-arg="${b.uid}:${v}" aria-pressed="${workPrio(b) === v}">${l}</button>`).join('')}</div></div>`;
+      const prio = `<div class="store-set"><h3>Staff first</h3><div class="segs">${([[2, 'High'], [1, 'Normal'], [0, 'Low']] as const).map(([v, l]) => `<button type="button" class="seg${workPrio(b) === v ? ' on' : ''}" data-act="work-prio" data-arg="${b.uid}:${v}" aria-pressed="${workPrio(b) === v}">${l}</button>`).join('')}</div></div>${w.foreman ? `<p class="muted hint">${b.handPrio ? `${HAND_GLYPH} Set by you. <button type="button" class="text-link" data-act="hand-back" data-arg="b:${b.uid}">Hand back to the foreman</button>` : 'Set by the foreman. Change it to set it yourself.'}</p>` : ''}`;
       const tradeLine = def.job && !hasWork(w, b) ? '<p class="prefs">No work here now</p>' : ''; void tradeN;
       staff += `${prio}${tradeLine}<h3>Workers ${workers.length}/${def.slots}</h3><div class="rows">${cur || '<p class="muted">Nobody yet.</p>'}</div>${cand ? `<h3>Add someone</h3><p class="muted">${laborers(w).length} laborer${laborers(w).length === 1 ? '' : 's'} free</p><div class="rows">${cand}</div>` : ''}`;
     } else if (def.storage) {
@@ -1702,6 +1712,15 @@ function foodRules(w: World) {
 }
 
 // ---------- the work grid ----------
+const HAND_GLYPH = '<span class="hand" aria-label="set by you">✋</span>';
+/** the foreman, at the top of the work grid: what it does, who it's leaving alone, and the switch */
+function foremanLine(w: World) {
+  if (!w.foreman) return `<p class="prefs">The foreman is off: everyone works as you set them. <button type="button" class="text-link" data-act="foreman" data-arg="on">Turn the foreman on</button></p>`;
+  const mine = alive(w).filter(c => c.handSet), shops = w.buildings.filter(b => b.handPrio || b.handRecipes);
+  const yours = mine.length || shops.length ? ` ${HAND_GLYPH} Set by you: ${[...mine.map(c => esc(first(c))), ...shops.map(b => esc(BUILDING_BY_ID[b.def].name.toLowerCase()))].join(', ')} · <button type="button" class="text-link" data-act="hand-back" data-arg="all">Hand all back</button>` : '';
+  return `<p class="prefs"><b>Foreman</b> · puts people where the charter needs them and sets what workshops make. Anyone you set by hand keeps their work.</p>
+    <p class="prefs">${yours}${yours ? ' · ' : ''}<button type="button" class="text-link" data-act="foreman" data-arg="off">Turn the foreman off</button></p>`;
+}
 const PRIO_CLASS = ['off', 'p1', 'p2', 'p3', 'p4'];
 /** one cell of someone's work grid: their priority, their skill, and whether they love or hate it */
 function prioCell(w: World, c: Colonist, k: WorkKind) {
@@ -1729,7 +1748,7 @@ function arrivalCard(w: World, c: Colonist) {
     <div class="who-big">${avatar(c, 'avatar-large')}<div><h2>${esc(c.name)}</h2><p>♥ ${esc(JOB_NAMES[c.likes])} · × ${esc(JOB_NAMES[c.dislikes])}</p></div></div>
     <div class="traits">${traits}${wants}</div>
     <h3>Their work</h3>${prioRow(w, c)}
-    <p class="muted hint">Tap to change: 1 first, 4 last, blank never. The number under each cell is their skill.</p>
+    <p class="muted hint">${w.foreman ? 'The foreman will give them work. Tap to set it yourself' : 'Tap to change'}: 1 first, 4 last, blank never. The number under each cell is their skill.</p>
     <button type="button" class="act" data-act="settle" data-arg="${c.id}">Settle in</button></div>`;
 }
 

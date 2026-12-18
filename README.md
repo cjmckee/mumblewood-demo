@@ -36,6 +36,7 @@ npx tsx tools/personas.ts 30 60   # the bot held back like people are (cadence, 
 KNOBS='{"recruitEvery":2,"tally":0.6,"finale":"good"}' npx tsx tools/personas.ts 20 60 expert,casual-foreman   # pacing what-ifs
 npx tsx tools/playlog.ts metrics logs.json   # a player's play log (__game.downloadPlaylogs() in the browser): replay it and place it among the personas
 npx tsx tools/finale-check.ts   # forced checks: the small start, research, charter timing, strain, the Crown's Hall and the Long Table
+npx tsx tools/foreman-check.ts  # the foreman: on by default in new runs, staffs and sets recipes, leaves hand-set work alone
 node tools/save-check.mjs        # browser check of save and resume (build first): reload, continue, start over, old saves ignored
 npx tsc -p .                   # type-check
 ```
@@ -102,6 +103,9 @@ The bot now plans fine-material suppliers before the buildings they unlock, usin
 See [the audit and plan](docs/pacing-difficulty-plan.md): how far the bot is from human play, which decisions matter,
 where the time goes, and the plan for run length, a loss clock, complexity, multiple settlements and bot personas as
 measuring sticks. `npm run test:ui:playlog` checks the browser play log end to end (build first).
+
+New runs start with [the foreman](docs/foreman.md) on: the game staffs for the charter and sets what workshops make,
+and anything the player sets by hand stays theirs until they hand it back. `npx tsx tools/foreman-check.ts` checks it.
 
 ## Checks and merge checkpoint
 

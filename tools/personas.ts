@@ -11,7 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { createWorld, tick, apply, day, alive, avgMood, everyoneAsleep, tradeOf, isFocused, TICKS_PER_HOUR, COMMANDS, World } from '../src/sim/world';
 import { JOB_KINDS, WorkKind, CHARTERS, SLOTS, MEALS, DRINKS, atLeast } from '../src/sim/content';
 import { START } from '../src/sim/scenario';
-import { autoDecide, autoBuild, autoStaff, autoFoodRules, autoStorage, BOT } from '../src/sim/autoplayer';
+import { autoDecide, autoBuild, autoStaff, autoFoodRules, autoStorage, BOT, FOREMAN_SCOPE } from '../src/sim/autoplayer';
 
 export interface Persona {
   id: string; desc: string;
@@ -37,6 +37,8 @@ export interface Persona {
   maxPlace: number;
   /** decision kinds always answered at random (decision-value arms) */
   randomize?: string[];
+  /** the game's foreman on (src/sim/world.ts FOREMAN), switched on at hour 0 the way a new colony is */
+  foreman?: boolean;
   /** the bot's own loop, untouched: the reference */
   native?: boolean;
 }
@@ -54,11 +56,13 @@ export const PERSONAS: Persona[] = [
   { id: 'engaged', desc: 'a keen new player: builds every 4 hours, staffs daily, no route planning, 20% off-pick choices', every: 4, staffEvery: 24, micro: false, plan: false, noise: 0.2, build: true, maxPlace: 3 },
   { id: 'casual', desc: 'builds every 8 hours (about half a minute at 1x), staffs every other day, no planning, 35% off-pick', every: 8, staffEvery: 48, micro: false, plan: false, noise: 0.35, build: true, maxPlace: 3 },
   { id: 'novice', desc: 'builds every 12 hours, never staffs, no planning, half its choices at random', every: 12, staffEvery: 0, micro: false, plan: false, noise: 0.5, build: true, maxPlace: 2 },
-  // the foreman: staffing, recipes and food rules done by the game every 3 hours (a design option: the bot's labour
-  // plan as a feature), with the player's own cadence and choices for everything else
-  { id: 'engaged-foreman', desc: 'engaged, with the game staffing to the charter every 3 hours', every: 4, staffEvery: 3, micro: true, plan: false, noise: 0.2, build: true, maxPlace: 3 },
-  { id: 'casual-foreman', desc: 'casual, with the game staffing to the charter every 3 hours', every: 8, staffEvery: 3, micro: true, plan: false, noise: 0.35, build: true, maxPlace: 3 },
-  { id: 'novice-foreman', desc: 'novice, with the game staffing to the charter every 3 hours', every: 12, staffEvery: 3, micro: true, plan: false, noise: 0.5, build: true, maxPlace: 2 },
+  // the game's foreman staffs for the charter; the player never touches the work grid
+  { id: 'expert-foreman', desc: 'the shipped bot, with the game\u2019s foreman doing its staffing', every: 1, staffEvery: 0, micro: true, plan: true, noise: 0, build: true, maxPlace: 1, native: true, foreman: true },
+  { id: 'hands-off-foreman', desc: 'knows the content, builds every 4 hours, the foreman staffs', every: 4, staffEvery: 0, micro: false, plan: true, noise: 0, build: true, maxPlace: 3, foreman: true },
+  { id: 'engaged-foreman', desc: 'engaged (every 4 hours, no planning, 20% off-pick), the foreman staffs', every: 4, staffEvery: 0, micro: false, plan: false, noise: 0.2, build: true, maxPlace: 3, foreman: true },
+  { id: 'casual-foreman', desc: 'casual (every 8 hours, no planning, 35% off-pick), the foreman staffs', every: 8, staffEvery: 0, micro: false, plan: false, noise: 0.35, build: true, maxPlace: 3, foreman: true },
+  { id: 'novice-foreman', desc: 'novice (every 12 hours, no planning, half at random), the foreman staffs', every: 12, staffEvery: 0, micro: false, plan: false, noise: 0.5, build: true, maxPlace: 2, foreman: true },
+  { id: 'idle-foreman', desc: 'answers cards, never builds; the foreman staffs', every: 24, staffEvery: 0, micro: false, plan: true, noise: 0, build: false, maxPlace: 0, foreman: true },
   { id: 'idle', desc: 'answers every card like the bot but never builds or manages anything', every: 24, staffEvery: 0, micro: false, plan: true, noise: 0, build: false, maxPlace: 0 },
   // decision-value arms: the expert, with one kind of choice made at random
   ...['charter', 'blueprint', 'research', 'perk', 'recruit', 'event'].map((k): Persona => ({ id: `rand-${k}`, desc: `expert, ${k} choices at random`, every: 1, staffEvery: 3, micro: true, plan: true, noise: 0, build: true, maxPlace: 1, native: true, randomize: [k] })),
@@ -80,6 +84,7 @@ function play(p: Persona, seed: number, maxDays: number): RunResult {
   if (!p.plan) Object.assign(BOT, { winPlan: false, finaleRoutes: false, effortPick: false });
   COMMANDS.n = 0; COMMANDS.byType = {};
   const w: World = createWorld(seed);
+  if (p.foreman) apply(w, { type: 'foreman', on: true });
   let r = seed ^ 0x5bd1e995;
   const rand = () => ((r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296);
   const decisions: Record<string, number> = {};
@@ -141,7 +146,9 @@ function staff(w: World, soft: boolean) {
  * offers in every season (and the first offer that day); tally: charter goods counts (meals eaten, drinks drunk,
  * planks made, renown) scaled by this; finale 'good': the finale's meals and drinks may be good-tier.
  */
-const KNOBS = JSON.parse(process.env.KNOBS ?? '{}') as { recruitEvery?: number; tally?: number; finale?: 'good' };
+const KNOBS = JSON.parse(process.env.KNOBS ?? '{}') as { recruitEvery?: number; tally?: number; finale?: 'good'; scope?: Partial<typeof FOREMAN_SCOPE> };
+// scope: what the game's foreman looks after besides staffing ({"recipes":true,"food":true,"storage":true})
+if (KNOBS.scope) Object.assign(FOREMAN_SCOPE, KNOBS.scope);
 // finale 'good': the finale takes good meals and any drink, not only quality ones
 if (KNOBS.finale === 'good') { SLOTS.feastMeal.members = atLeast(MEALS, 'good'); SLOTS.feastDrink.members = [...DRINKS]; }
 if (KNOBS.recruitEvery) { for (const k of Object.keys(START.seasons.recruitEvery) as (keyof typeof START.seasons.recruitEvery)[]) START.seasons.recruitEvery[k] = KNOBS.recruitEvery; START.firstRecruitDay = Math.min(START.firstRecruitDay, KNOBS.recruitEvery + 1); }

@@ -47,6 +47,8 @@ async function boot() {
     const h = world.hour;
     const r = apply(world, c); dirty = true; logger.command(h, c, r === null); return r;
   };
+  // a new colony starts with the foreman on (docs/foreman.md); an older save keeps what it had, and the work grid offers it
+  if (!saved) send({ type: 'foreman', on: true });
   const ui = new UI(root, () => world, send, view);
   ui.onSpeed = s => { speed = s; logger.speed(world, s); };
   ui.profile = profile;
@@ -60,6 +62,7 @@ async function boot() {
     clearSave();
     world = createWorld((Date.now() ^ (Math.random() * 1e9)) >>> 0); recorded = false;
     logger = new PlayLogger(world, false);
+    send({ type: 'foreman', on: true });
     speed = 1; ui.speed = 1; acc = 0;
     view.resetWorld(); view.placing = null; view.pathMode = false;
     ui.resetForNewSettlement(); save(); ui.render(true);

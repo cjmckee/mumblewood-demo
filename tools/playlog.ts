@@ -138,6 +138,7 @@ export function botlog(personaId: string, seed: number, maxDays: number): PlayLo
   const log: PlayLog = { v: 1, seed, startedAt: new Date(0).toISOString(), entries: [] };
   let t = 0;
   COMMANDS.tap = (c, hour, ok) => log.entries.push({ h: hour, t: +(t += 2).toFixed(1), c, ok });
+  if (p.foreman) apply(w, { type: 'foreman', on: true });
   let r = seed ^ 0x5bd1e995;
   const rand = () => ((r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296);
   const decide = () => autoDecide(w, p.noise > 0 && rand() < p.noise ? 'random' : 'greedy', rand);

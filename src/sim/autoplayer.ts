@@ -2,7 +2,7 @@
 // It reads the active charter and plays towards it, the way a person would.
 import { WANT_BY_ID, WantId, BUILDING_BY_ID, BUILDINGS, CATEGORIES, CharterMetric, RESEARCH_BY_ID, EVENTS, ResourceId, MEALS, RAW_FOODS, RESOURCES, Recipe, InputKey, membersOf, recipeRate, LORE_BOOST, GUILD_BOOST, RENOWN, TIER, TIER_STAGE, SLOTS, FINALE_COLONISTS, JobKind, JOB_KINDS, renownFor } from './content';
 import { assess, Concern, defsOf, KIND_DEFS } from './advisor';
-import { isFocused } from './world';
+import { isFocused, FOREMAN } from './world';
 import { World, feastUnservedDrinks, feastUnservedMeals, orderedRecipes, costOf, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS, workshopInputPlan, apply, alive, beds, mealTotal, sites, findSpot, CENTER, avgMood, built, MAP_SIZE, pathAt, terrainAt, T_WATER, bdef, workersAt, blockedReason, opinion, Building, Colonist, hourOfDay, charterProgress, buildingByUid, yieldIn, storageFree, storages, FOODS, GOODS, bedridden, foodTotal, currentRecipe, drinkTotal, siteOk, enabledRecipes, recipesOf, rerollCost, stockOf, usableHere, charterDef, charterHelpers, feastCheck, desks, researchLeft, edibleTotal, doorTile, centerOf, winterStores, storageCap, stored, lastDay, lastDayHours, remainingCost, seasonYield, recipeOn, spotOf, canPlace, coversPath, efficiencyAt, footprint, BUILD_MIN, BUILD_MAX, blockedGrid, storePrio, workHours, tradeOf, workPrio, wantMet, wantSupported } from './world';
 import { seasonOf } from './seasons';
 import { draftLinks } from './charterplan';
@@ -1226,7 +1226,7 @@ export function staffByNeed(w: World): { woodcutter: number; rawFood: number; wh
 /** Disable new construction when a caller manages a bounded project budget; staffing and food rules still run. */
 export function autoBuild(w: World, options: { construction?: boolean } = {}) {
   rememberEconomy(w);
-  if (BOT.recipes) manageRecipes(w);
+  if (BOT.recipes && !(w.foreman && FOREMAN_SCOPE.recipes)) manageRecipes(w);
   const kind = charterKind(w);
   // the Hall's timber stage: planks are saved until it has its 30, then the rest of the colony may spend them
   const hallSite = w.buildings.find(b => b.def === 'hall' && !b.built && (b.stage ?? 0) === 0 && ((remainingCost(b) as Record<string, number>).fine ?? 0) > 0);
@@ -1391,7 +1391,8 @@ export function autoBuild(w: World, options: { construction?: boolean } = {}) {
   // the Long Table: call the feast once everyone would come, sit and get something they like
   if (partsOf(w).some(p => p.kind === 'longTable') && !w.feast?.called && w.hour >= (w.feast?.readyAt ?? 0) && hourOfDay(w) < 17 && feastCheck(w).ok) apply(w, { type: 'callFeast' });
   if (BOT.storage) autoStorage(w);
-  if (BOT.staff && Math.round(hourOfDay(w)) % 3 === 0) autoStaff(w);
+  // with the game's foreman on, staffing is the foreman's (it is this same plan, run by the sim)
+  if (BOT.staff && !w.foreman && Math.round(hourOfDay(w)) % 3 === 0) autoStaff(w);
   if (BOT.foodRules) autoFoodRules(w);
   void MAP_SIZE;
 }
@@ -1710,16 +1711,19 @@ function gateOf(w: World): number | null {
 export function autoStaff(w: World) {
   const plan = staffPlan(w, TRACE.on && Math.round(hourOfDay(w)) === 9);
   const want: Partial<Record<JobKind, number>> = {};
+  // as the foreman, whatever the player set by hand stays as they set it (they still count toward the plan)
+  const foreman = FOREMAN.running;
   for (const [uid, n] of plan) {
     const b = buildingByUid(w, uid)!, job = bdef(b).job;
     const p = n > 0 ? 2 : 0;
-    if (workPrio(b) !== p) apply(w, { type: 'workPriority', building: uid, prio: p });
+    if (workPrio(b) !== p && !(foreman && b.handPrio)) apply(w, { type: 'workPriority', building: uid, prio: p });
     if (job && n > 0) want[job] = (want[job] ?? 0) + n;
   }
+  const mine = (c: Colonist) => !(foreman && c.handSet);
   const able = (c: Colonist) => !bedridden(c) && c.errand == null;
   const setTrade = (c: Colonist, t: JobKind | null) => apply(w, { type: 'trade', colonist: c.id, trade: t });
   // the bot plans in trades: anyone on a full work grid (a new arrival) starts as a laborer, as before the grid
-  for (const c of alive(w)) if (!isFocused(w, c)) setTrade(c, null);
+  for (const c of alive(w)) if (mine(c) && !isFocused(w, c)) setTrade(c, null);
   // the doctor: with someone laid up, a healthy medic, never one who's ill themselves
   const urgent = BOT.urgentClinic && alive(w).some(bedridden);
   const canDo = (c: Colonist, job: JobKind) => able(c) && !(urgent && job === 'medicine' && c.illness);
@@ -1728,22 +1732,23 @@ export function autoStaff(w: World) {
   // first, release extras: the worst fits, and anyone who can't do it right now
   for (const job of JOB_KINDS) {
     const ts = alive(w).filter(c => tradeOf(w, c) === job && able(c));
-    for (const c of ts.filter(c => !canDo(c, job))) setTrade(c, null);
-    const ok = ts.filter(c => canDo(c, job)).sort((a, z) => (tradeFit(w, a, job) - keep(a)) - (tradeFit(w, z, job) - keep(z)));
+    for (const c of ts.filter(c => mine(c) && !canDo(c, job))) setTrade(c, null);
+    const ok = ts.filter(c => mine(c) && canDo(c, job)).sort((a, z) => (tradeFit(w, a, job) - keep(a)) - (tradeFit(w, z, job) - keep(z)));
     for (const c of ok.slice(0, Math.max(0, ok.length - (want[job] ?? 0)))) setTrade(c, null);
   }
   // nobody keeps a trade they hate while a laborer could take it instead
   for (const c of alive(w)) {
-    const t = tradeOf(w, c); if (!t || t !== c.dislikes || (urgent && t === 'medicine')) continue;
-    const swap = alive(w).find(o => tradeOf(w, o) == null && canDo(o, t) && o.dislikes !== t);
+    const t = tradeOf(w, c); if (!mine(c) || !t || t !== c.dislikes || (urgent && t === 'medicine')) continue;
+    const swap = alive(w).find(o => mine(o) && tradeOf(w, o) == null && canDo(o, t) && o.dislikes !== t);
     if (swap) { setTrade(c, null); setTrade(swap, t); }
   }
   // someone laid up: the best healthy medic doctors, even if it means leaving another trade
   if (urgent && (want.medicine ?? 0) > 0) {
-    const best = alive(w).filter(c => canDo(c, 'medicine')).sort((a, z) => z.skills.medicine - a.skills.medicine || tradeFit(w, z, 'medicine') - tradeFit(w, a, 'medicine'))[0];
+    const best = alive(w).filter(c => mine(c) && canDo(c, 'medicine')).sort((a, z) => z.skills.medicine - a.skills.medicine || tradeFit(w, z, 'medicine') - tradeFit(w, a, 'medicine'))[0];
     if (best && tradeOf(w, best) !== 'medicine') {
       const doctors = alive(w).filter(c => tradeOf(w, c) === 'medicine' && able(c));
-      if (doctors.length >= (want.medicine ?? 0)) setTrade(doctors.sort((a, z) => a.skills.medicine - z.skills.medicine)[0], null);
+      const spare = doctors.filter(mine).sort((a, z) => a.skills.medicine - z.skills.medicine)[0];
+      if (doctors.length >= (want.medicine ?? 0) && spare) setTrade(spare, null);
       setTrade(best, 'medicine');
     }
   }
@@ -1751,7 +1756,7 @@ export function autoStaff(w: World) {
   const have = (job: JobKind) => alive(w).filter(c => tradeOf(w, c) === job && able(c)).length;
   for (const job of (Object.keys(want) as JobKind[]).sort((a, z) => (want[z]! - have(z)) - (want[a]! - have(a)))) {
     while (have(job) < want[job]!) {
-      const free = alive(w).filter(c => tradeOf(w, c) == null && canDo(c, job));
+      const free = alive(w).filter(c => mine(c) && tradeOf(w, c) == null && canDo(c, job));
       if (!free.length) break;
       free.sort((a, z) => (tradeFit(w, z, job) - keep(z)) - (tradeFit(w, a, job) - keep(a)));
       setTrade(free[0], job);
@@ -1944,3 +1949,25 @@ export function autoStorage(w: World) {
     if (!same) apply(w, { type: 'storageFilter', building: b.uid, allow: GOODS });
   }
 }
+
+// ---------- The foreman ----------
+/** the bot's switches as shipped: the foreman always plans with these, whatever an experiment has changed */
+const SHIPPED_BOT = structuredClone(BOT);
+/** the game's foreman (world.ts FOREMAN): the bot's staffing pass, as the game's own feature */
+/**
+ * what the foreman looks after besides staffing: which recipes each workshop makes (on by default: without it hardly any
+ * colony finishes the finale), which goods are kept back from eating, and what each store takes (both off: they made
+ * no clear difference, and keeping food back is the player's call). See docs/foreman.md.
+ */
+export const FOREMAN_SCOPE = { recipes: true, food: false, storage: false };
+export function foremanPlan(w: World) {
+  const saved = structuredClone(BOT);
+  Object.assign(BOT, structuredClone(SHIPPED_BOT));
+  try {
+    autoStaff(w);
+    if (FOREMAN_SCOPE.recipes) manageRecipes(w);
+    if (FOREMAN_SCOPE.food) autoFoodRules(w);
+    if (FOREMAN_SCOPE.storage) autoStorage(w);
+  } finally { Object.assign(BOT, saved); }
+}
+FOREMAN.plan = foremanPlan;

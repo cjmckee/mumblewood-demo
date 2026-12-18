@@ -11,8 +11,9 @@ unless noted, runs stopped at day 60. With 30 runs, a win rate of 77% is good to
 - **The game is only winnable with that micromanagement.** The same bot brain re-staffing once a day wins 0% of runs.
   Never staffing loses 43% of runs. Every human-like persona wins 0–3% in 60 days. What makes the game hard is mostly a
   labour-management tax, not the decisions.
-- **Letting the game do the staffing is the biggest single lever.** With a "foreman" (the bot's staffing run by the
-  game), casual play goes from 3% to 20% wins and novice play from 0% to 10%.
+- **Letting the game do the staffing is the biggest single lever.** The game now has a foreman (on by default) that
+  staffs for the charter and sets what workshops make. With it, casual play goes from 3% to 47% wins, engaged from 0%
+  to 53% and novice from 0% to 23%, at about 3 commands a game day. See [the foreman](foreman.md).
 - **Some decisions matter a lot; others don't matter at all.** Random blueprint drafts cut the expert from 77% to 27%;
   random cornerstones to 53%. Random event answers change nothing. About 45% of the ~68 cards a run shows are errands
   and events.
@@ -59,9 +60,12 @@ Cards are always answered, because the game stops for them.
 | casual | every 8 h, staffs every 2 days, no plan, 35% off-pick | 3% | 3% | 93% | 11.6 | 53.8 | 59.8 | 5 |
 | novice | every 12 h, never staffs, no plan, 50% off-pick | 0% | 30% | 70% | 23.9 | – | – | 2 |
 | idle | answers cards, never builds | 0% | 0% | 100% | 57.3 | – | – | 2 |
-| engaged + foreman | engaged; the game staffs every 3 h | 27% | 7% | 67% | 12.7 | 32.8 | 57.3 | 37 |
-| casual + foreman | casual; the game staffs every 3 h | 20% | 7% | 73% | 12.4 | 28.8 | 49.8 | 27 |
-| novice + foreman | novice; the game staffs every 3 h | 10% | 13% | 77% | 14.5 | 31.0 | 57.8 | 21 |
+| expert + foreman | the shipped bot, but the game's foreman staffs | 87% | 0% | 13% | 11.0 | 30.4 | 52.4 | 57 |
+| hands-off + foreman | knows content, leaves work to the foreman | 80% | 10% | 10% | 8.4 | 30.3 | 51.7 | 4 |
+| engaged + foreman | engaged; the foreman staffs and sets recipes | 53% | 3% | 43% | 9.9 | 35.5 | 51.8 | 3 |
+| casual + foreman | casual; the foreman staffs and sets recipes | 47% | 7% | 47% | 11.5 | 39.4 | 54.4 | 3 |
+| novice + foreman | novice; the foreman staffs and sets recipes | 23% | 3% | 73% | 13.9 | 39.8 | 57.8 | 3 |
+| idle + foreman | idle, foreman on | 0% | 3% | 97% | – | – | – | 2 |
 
 Charter days are medians among the runs that got there.
 
@@ -76,7 +80,9 @@ What it shows:
 3. **Building without managing kills people.** Hands-off and novice lose 30–43% of runs (1–2 deaths a run). Idle,
    which never builds and so never grows, never loses. Growth is where the danger is, which is a good instinct to
    build on.
-4. **The foreman closes about a third of the gap.** The rest is drafting knowledge and choice quality (next section).
+4. **The foreman closes most of the gap.** It needs to set recipes as well as staff: staffing alone wins nothing
+   (see [the foreman](foreman.md)). What's left is drafting knowledge and choice quality (next section). With the
+   foreman, charter 2 (days 30–40) becomes the place where runs stall.
 
 ## 3. Which decisions matter
 
@@ -166,9 +172,10 @@ To get there:
 
 ### 5.3 Complexity: what the game should do for the player
 
-1. **The foreman.** Charter-aware staffing as the game's default, with the work grid kept as an override for players
-   who want it. It's the biggest win-rate lever measured, and it removes most of the actions the game demands. Move
-   `staffPlan` from the bot into the sim.
+1. **The foreman (done).** Charter-aware staffing and recipes as the game's default, with the work grid kept as an
+   override for players who want it. Anything a player sets by hand stays theirs until they hand it back. It's the
+   biggest win-rate lever measured, and it removes most of the actions the game demands. See
+   [the foreman](foreman.md).
 2. **Drafts that show routes.** The blueprint card says what an option leads to, for example "Supper house → harvest
    supper → a quality meal for the Hall (needs hotpot and fruit)". That keeps drafting as the decision without making
    players learn 44 recipes by heart.
@@ -240,7 +247,7 @@ Each phase has an exit gate measured with the personas.
 | 0. Done (this pass) | Persona harness, decision-value arms, pacing knobs, play log recorder and exact replay | Replay matches bot runs exactly; metrics identify the persona that wrote a log |
 | 1. Calibrate | 5–10 playtests with play logs; fit the persona settings; learn the real speed and seconds per day | Each tester mapped to a persona; target run length restated in game days |
 | 2. Clock and stalls | Crown's patience as a scenario knob; satisfiable charters only; abandon a charter | Stalled = 0% for every persona; idle loses by about day 10 |
-| 3. Complexity | Foreman by default; drafts show routes; errands automatic; fewer, sharper events; default limits | Engaged within 15 points of expert-4h; cards per run ≤ 40 |
+| 3. Complexity | Foreman by default (done); drafts show routes; errands automatic; fewer, sharper events; default limits | Engaged within 15 points of expert-4h; cards per run ≤ 40 |
 | 4. Compress | Lighter finale, smaller goals, recruit cadence, founding season | Engaged wins in about 20 game days; bands of §5.5 met |
 | 5. Meta | Region map, roster and veterans, unlock-gated pool, cycle, difficulty ladder; rivals optional | First-settlement pool ≤ 15 draftables; a cycle is 5–8 settlements |
 
@@ -262,8 +269,8 @@ current one. Raw persona results are written to `dist/personas/`.
 
 - The personas aren't calibrated yet; their settings are guesses until play logs come in. Their *ordering* and the size
   of the staffing effect are robust; their exact win rates aren't predictions of human win rates.
-- "Soft" staffing and the foreman are crude stand-ins: the first is the bot's plan written as a priority grid, the
-  second is the bot's own staffing. A purpose-built foreman could do better or worse.
+- "Soft" staffing is a crude stand-in: the bot's plan written as a priority grid. The foreman is the bot's own
+  staffing and recipe code running in the game; a purpose-built one could do better or worse.
 - Pacing what-ifs ran on 20 seeds and changed several things at once; treat them as direction, not as tuned values.
 - `metrics` overestimates the check-in interval and off-pick rate of players who often have nothing to do when they
   look in. It's good enough for picking the nearest persona, not for exact settings.

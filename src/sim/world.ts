@@ -47,6 +47,8 @@ export type Task =
 export interface Carry { res: ResourceId; amount: number }
 
 export interface Colonist {
+  /** the player set their work by hand: the foreman leaves them alone until they're handed back */
+  handSet?: boolean;
   id: number; name: string; traits: string[]; likes: JobKind; dislikes: JobKind;
   /** complex goods they love or dislike: a small bonus or penalty on top of the usual boost */
   tastes: { loves: ResourceId[]; dislikes: ResourceId[] };
@@ -120,6 +122,9 @@ export interface Colonist {
 /** what a settler does when their mood breaks; their traits pick it */
 export type BreakKind = 'sulk' | 'binge' | 'bender' | 'wander' | 'brawl' | 'smash';
 export interface Building {
+  /** the player set its work priority, or what it makes (recipes on and off, their order, stock targets), by hand: the
+   *  foreman leaves that alone until it's handed back */
+  handPrio?: boolean; handRecipes?: boolean;
   uid: number; def: string; x: number; y: number;
   built: boolean; progress: number;
   delivered: Partial<Record<ResourceId, number>>;
@@ -211,6 +216,8 @@ export interface World {
   /** the hour someone last died or left */
   lastLoss?: number;
   charterTier: number; charter: string | null; charterHours: number; chartersDone: string[];
+  /** the foreman staffs the colony for the charter (FOREMAN below); due: something changed, so it looks again next hour */
+  foreman?: boolean; foremanDue?: boolean;
   decisions: Decision[]; log: LogEntry[];
   /** goods opened for use a little at a time (a cask at the tavern, a remedy at the clinic, a log on the fire): what's left of each. Storage only ever holds whole goods */
   open?: Partial<Record<ResourceId, number>>;
@@ -1139,6 +1146,8 @@ export type Command =
   | { type: 'study'; id: string }
   | { type: 'name'; name: string }
   | { type: 'autoAssign' }
+  | { type: 'foreman'; on: boolean }
+  | { type: 'handBack'; colonist?: number; building?: number }
   | { type: 'setAutoAssignNew'; value: boolean }
   | { type: 'storageFilter'; building: number; allow: ResourceId[] | null }
   | { type: 'storagePriority'; building: number; high?: boolean; prio?: 0 | 1 | 2 }
@@ -1181,11 +1190,40 @@ export const sites = (w: World) => w.buildings.filter(b => !b.built);
  * Commands that took effect, counted for the persona harness (tools/personas.ts): how many actions a player or bot
  * takes. A trade command that leaves the settler's trade as it was isn't counted. Nothing in the game reads this.
  */
+/**
+ * The foreman: staffing and production for the charter, done by the game (docs/foreman.md). With `w.foreman` on, every 3
+ * hours, and at the next hour after a building opens, a charter is picked or someone joins, it puts settlers where the
+ * charter's chain needs them, sets workshop priorities, and sets what each workshop makes. Settlers and buildings the player set by hand are left alone. The plan
+ * itself lives with the bot (autoplayer.ts registers `plan`); the sim only knows when to call it. Its commands aren't
+ * the player's: they aren't counted, tapped or logged, and replaying a log runs the foreman again.
+ */
+export const FOREMAN = { plan: null as null | ((w: World) => void), running: false, every: 3 };
+function runForeman(w: World) {
+  if (!FOREMAN.plan) throw new Error('The foreman is on but its plan isn\u2019t loaded: import src/sim/autoplayer.');
+  FOREMAN.running = true;
+  try { FOREMAN.plan(w); } finally { FOREMAN.running = false; }
+  w.foremanDue = false;
+}
+const handSet = (c: Colonist) => { if (!FOREMAN.running) c.handSet = true; };
+/** commands that change what a workshop makes */
+const RECIPE_COMMANDS = new Set<Command['type']>(['productionLimit', 'recipePriority', 'toggleRecipe', 'toggleOption']);
+/** the foreman never changes what the player set by hand, whichever part of its plan asks */
+function handGuard(w: World, cmd: Command): string | null {
+  const b = 'building' in cmd && typeof cmd.building === 'number' ? buildingByUid(w, cmd.building) : undefined;
+  const c = 'colonist' in cmd && typeof cmd.colonist === 'number' ? colonistById(w, cmd.colonist) : undefined;
+  if (b && RECIPE_COMMANDS.has(cmd.type) && b.handRecipes) return 'Set by hand.';
+  if (b && cmd.type === 'workPriority' && b.handPrio) return 'Set by hand.';
+  if (c && ['assign', 'trade', 'prio', 'prios'].includes(cmd.type) && c.handSet) return 'Set by hand.';
+  return null;
+}
+
 export const COMMANDS = { n: 0, byType: {} as Record<string, number>, /** sees every command sent, with the hour before it and whether it was accepted */ tap: null as null | ((c: Command, hour: number, ok: boolean) => void) };
 export function apply(w: World, cmd: Command): string | null {
   const before = cmd.type === 'trade' ? (() => { const c = colonistById(w, cmd.colonist); return c ? `${tradeOf(w, c)}|${isFocused(w, c)}` : ''; })() : '';
   const hour = w.hour;
+  if (FOREMAN.running) return handGuard(w, cmd) ?? applyCommand(w, cmd);
   const r = applyCommand(w, cmd);
+  if (r === null && RECIPE_COMMANDS.has(cmd.type) && 'building' in cmd) { const b = typeof cmd.building === 'number' ? buildingByUid(w, cmd.building) : undefined; if (b) b.handRecipes = true; }
   COMMANDS.tap?.(cmd, hour, r === null);
   if (r === null && !(cmd.type === 'trade' && (() => { const c = colonistById(w, cmd.colonist); return c ? `${tradeOf(w, c)}|${isFocused(w, c)}` : ''; })() === before)) {
     COMMANDS.n++; COMMANDS.byType[cmd.type] = (COMMANDS.byType[cmd.type] ?? 0) + 1;
@@ -1196,6 +1234,7 @@ function applyCommand(w: World, cmd: Command): string | null {
   switch (cmd.type) {
     case 'assign': {
       const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
+      handSet(c);
       if (cmd.building == null) { c.job = null; c.trade = null; c.prios = focusedPrios(null); return null; }
       const b = buildingByUid(w, cmd.building); if (!b) return 'No such building.';
       if (!b.built) return `${bdef(b).name} isn’t built yet.`;
@@ -1209,6 +1248,7 @@ function applyCommand(w: World, cmd: Command): string | null {
     case 'trade': {
       const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
       if (cmd.trade != null && !TRADE_DEFS[cmd.trade]?.length) return 'No such trade.';
+      handSet(c);
       if (isFocused(w, c) && tradeOf(w, c) === cmd.trade) return null;
       dropTask(w, c); c.trade = cmd.trade; c.prios = focusedPrios(cmd.trade); c.job = null; pickWork(w, c); w.version++;
       return null;
@@ -1216,6 +1256,7 @@ function applyCommand(w: World, cmd: Command): string | null {
     case 'prio': {
       const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
       if (!WORK_KINDS.includes(cmd.work)) return 'No such work.';
+      handSet(c);
       const level = Math.max(0, Math.min(4, Math.round(cmd.level)));
       prioOf(w, c, cmd.work);
       c.prios![cmd.work] = level; c.trade = tradeOf(w, c); pickWork(w, c); w.version++;
@@ -1223,12 +1264,13 @@ function applyCommand(w: World, cmd: Command): string | null {
     }
     case 'prios': {
       const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
+      handSet(c);
       c.prios = {}; for (const k of WORK_KINDS) c.prios[k] = Math.max(0, Math.min(4, Math.round(cmd.prios[k] ?? 0)));
       c.trade = tradeOf(w, c); pickWork(w, c); w.version++;
       return null;
     }
     case 'settle': {
-      const c = colonistById(w, cmd.colonist); if (c) { delete c.settling; w.version++; }
+      const c = colonistById(w, cmd.colonist); if (c) { delete c.settling; w.version++; w.foremanDue = true; }
       return null;
     }
     case 'pause': {
@@ -1241,6 +1283,7 @@ function applyCommand(w: World, cmd: Command): string | null {
     case 'workPriority': {
       const b = buildingByUid(w, cmd.building);
       if (!b || !bdef(b).slots) return 'Only a building with workers has a work priority.';
+      if (!FOREMAN.running) b.handPrio = true;
       b.prio = cmd.prio; w.version++;
       for (const c of alive(w)) pickWork(w, c);
       return null;
@@ -1379,7 +1422,14 @@ function applyCommand(w: World, cmd: Command): string | null {
       addLog(w, hourOfDay(w) < 18 ? 'The founders\u2019 feast is called for tonight at dusk. Someone irons a tablecloth.' : 'The founders\u2019 feast is called for tomorrow at dusk. Someone irons a tablecloth.', 'good');
       return null;
     }
-    case 'autoAssign': autoAssign(w); return null;
+    // reset work: everyone back on the default grid, and back in the foreman's hands
+    case 'autoAssign': autoAssign(w); for (const c of alive(w)) delete c.handSet; w.foremanDue = true; return null;
+    case 'foreman': w.foreman = cmd.on; if (cmd.on) w.foremanDue = true; w.version++; return null;
+    case 'handBack': {
+      if (cmd.colonist != null) { const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.'; delete c.handSet; }
+      if (cmd.building != null) { const b = buildingByUid(w, cmd.building); if (!b) return 'No such building.'; delete b.handPrio; delete b.handRecipes; }
+      w.foremanDue = true; w.version++; return null;
+    }
     case 'setAutoAssignNew': w.autoAssignNew = cmd.value; return null;
     case 'resolve': return resolveDecision(w, cmd.option);
     case 'name': {
@@ -1411,7 +1461,7 @@ function resolveDecision(w: World, option: number): string | null {
     case 'charter-complete': break;
     case 'charter': {
       const id = d.options[option] ?? d.options[0];
-      w.charter = id; w.charterHours = 0; w.tally = freshTally();
+      w.charter = id; w.charterHours = 0; w.tally = freshTally(); w.foremanDue = true;
       w.moodLog = []; w.charterHolds = [];
       const next = w.decisions[0];
       if (next?.kind === 'blueprint') w.decisions[0] = blueprintDecision(w);
@@ -2576,7 +2626,7 @@ function completeBuilding(w: World, b: Building) {
     addLog(w, `${def.name}: ${def.stages[b.stage - 1].label.toLowerCase()} done. Next: ${def.stages[b.stage].label.toLowerCase()}.`, 'good');
     return;
   }
-  b.built = true; b.progress = siteWork(b); w.version++; w.stats.built++;
+  b.built = true; b.progress = siteWork(b); w.version++; w.stats.built++; w.foremanDue = true;
   for (const c of alive(w)) if (c.task?.kind === 'build' && c.task.site === b.uid) c.task = null;
   addLog(w, pick(w, [`The ${def.name.toLowerCase()} is finished. Only one thumb was hammered.`, `The ${def.name.toLowerCase()} is done, and it is mostly level.`, `Work on the ${def.name.toLowerCase()} is complete. Everyone admires it briefly.`]), 'good');
   if (def.beds) assignBeds(w);
@@ -3761,7 +3811,10 @@ export function tick(w: World): void {
   produce(w, dt);
   reconcileStock(w);
   w.hour = Math.round((w.hour + dt) * TICKS_PER_HOUR) / TICKS_PER_HOUR;
-  if (Math.floor(w.hour + 1e-6) !== before) hourly(w);
+  if (Math.floor(w.hour + 1e-6) !== before) {
+    hourly(w);
+    if (w.foreman && w.status === 'playing' && (w.foremanDue || Math.floor(w.hour + 1e-6) % FOREMAN.every === 0)) runForeman(w);
+  }
 }
 
 export function runHours(w: World, hours: number) { for (let i = 0; i < hours * TICKS_PER_HOUR; i++) tick(w); }
