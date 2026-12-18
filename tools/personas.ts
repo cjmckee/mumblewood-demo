@@ -1,0 +1,205 @@
+// Persona harness: the expert bot, held back the ways a person is. Each persona keeps the same brain (the bot's rules)
+// and changes only how often it looks at the colony, whether it micromanages, whether it knows the content, and how
+// often it picks something other than the bot's favourite. The gap between personas is what those limits cost.
+//
+// Usage:
+//   npx tsx tools/personas.ts [runs=24] [maxDays=60] [personas=all|id,id] [procs=4]   # table of every persona
+//   npx tsx tools/personas.ts run <persona> <seed,seed,...> [maxDays]                  # one worker: JSON lines
+// Output JSON (all runs) goes to dist/personas/<stamp>.json for later comparison.
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createWorld, tick, apply, day, alive, avgMood, everyoneAsleep, tradeOf, isFocused, TICKS_PER_HOUR, COMMANDS, World } from '../src/sim/world';
+import { JOB_KINDS, WorkKind, CHARTERS, SLOTS, MEALS, DRINKS, atLeast } from '../src/sim/content';
+import { START } from '../src/sim/scenario';
+import { autoDecide, autoBuild, autoStaff, autoFoodRules, autoStorage, BOT } from '../src/sim/autoplayer';
+
+export interface Persona {
+  id: string; desc: string;
+  /** game hours between check-ins: building, and micromanagement if it does any (decision cards are always answered: the game stops for them) */
+  every: number;
+  /** game hours between staffing passes (the bot's job plan: who works where, building priorities); 0 never, leaving the
+   *  game's default work grids */
+  staffEvery: number;
+  /** re-staff at the next check-in after a building opens or a charter is picked (what a person notices) */
+  staffOnChange?: boolean;
+  /** staff the way a person sets a work grid: the planned trade first, building next, everything else still allowed
+   *  (the bot's own way locks each person to one trade, which only works if it's redone every few hours) */
+  soft?: boolean;
+  /** recipes, food rules and storage filters at each check-in; off leaves the game's defaults */
+  micro: boolean;
+  /** designer knowledge: the win plan, finale routes and effort-costed charter picks */
+  plan: boolean;
+  /** share of decision cards answered at random instead of by the bot's ranking */
+  noise: number;
+  /** places buildings at all */
+  build: boolean;
+  /** buildings at most per check-in */
+  maxPlace: number;
+  /** decision kinds always answered at random (decision-value arms) */
+  randomize?: string[];
+  /** the bot's own loop, untouched: the reference */
+  native?: boolean;
+}
+
+export const PERSONAS: Persona[] = [
+  { id: 'expert', desc: 'the bot as shipped: looks every hour, re-staffs every 3 hours, knows the content', every: 1, staffEvery: 3, micro: true, plan: true, noise: 0, build: true, maxPlace: 1, native: true },
+  { id: 'expert-4h', desc: 'the same brain and micro, looking every 4 game hours (about 15 s at 1x)', every: 4, staffEvery: 4, micro: true, plan: true, noise: 0, build: true, maxPlace: 3 },
+  { id: 'staff-daily', desc: 'knows the content, builds every 4 hours, re-staffs once a day, no other micro', every: 4, staffEvery: 24, micro: false, plan: true, noise: 0, build: true, maxPlace: 3 },
+  { id: 'staff-2days', desc: 'knows the content, builds every 4 hours, re-staffs every other day', every: 4, staffEvery: 48, micro: false, plan: true, noise: 0, build: true, maxPlace: 3 },
+  { id: 'staff-on-change', desc: 'knows the content, builds every 4 hours, re-staffs only when a building opens or a charter changes', every: 4, staffEvery: 0, staffOnChange: true, micro: false, plan: true, noise: 0, build: true, maxPlace: 3 },
+  { id: 'soft-daily', desc: 'knows the content, builds every 4 hours, sets a soft work grid once a day', every: 4, staffEvery: 24, soft: true, micro: false, plan: true, noise: 0, build: true, maxPlace: 3 },
+  { id: 'soft-on-change', desc: 'knows the content, builds every 4 hours, sets a soft work grid when a building opens or a charter changes', every: 4, staffEvery: 0, staffOnChange: true, soft: true, micro: false, plan: true, noise: 0, build: true, maxPlace: 3 },
+  { id: 'soft-engaged', desc: 'engaged, but staffing with a soft grid when something changes', every: 4, staffEvery: 0, staffOnChange: true, soft: true, micro: false, plan: false, noise: 0.2, build: true, maxPlace: 3 },
+  { id: 'hands-off', desc: 'knows the content, builds every 4 hours, never touches the work grid', every: 4, staffEvery: 0, micro: false, plan: true, noise: 0, build: true, maxPlace: 3 },
+  { id: 'engaged', desc: 'a keen new player: builds every 4 hours, staffs daily, no route planning, 20% off-pick choices', every: 4, staffEvery: 24, micro: false, plan: false, noise: 0.2, build: true, maxPlace: 3 },
+  { id: 'casual', desc: 'builds every 8 hours (about half a minute at 1x), staffs every other day, no planning, 35% off-pick', every: 8, staffEvery: 48, micro: false, plan: false, noise: 0.35, build: true, maxPlace: 3 },
+  { id: 'novice', desc: 'builds every 12 hours, never staffs, no planning, half its choices at random', every: 12, staffEvery: 0, micro: false, plan: false, noise: 0.5, build: true, maxPlace: 2 },
+  // the foreman: staffing, recipes and food rules done by the game every 3 hours (a design option: the bot's labour
+  // plan as a feature), with the player's own cadence and choices for everything else
+  { id: 'engaged-foreman', desc: 'engaged, with the game staffing to the charter every 3 hours', every: 4, staffEvery: 3, micro: true, plan: false, noise: 0.2, build: true, maxPlace: 3 },
+  { id: 'casual-foreman', desc: 'casual, with the game staffing to the charter every 3 hours', every: 8, staffEvery: 3, micro: true, plan: false, noise: 0.35, build: true, maxPlace: 3 },
+  { id: 'novice-foreman', desc: 'novice, with the game staffing to the charter every 3 hours', every: 12, staffEvery: 3, micro: true, plan: false, noise: 0.5, build: true, maxPlace: 2 },
+  { id: 'idle', desc: 'answers every card like the bot but never builds or manages anything', every: 24, staffEvery: 0, micro: false, plan: true, noise: 0, build: false, maxPlace: 0 },
+  // decision-value arms: the expert, with one kind of choice made at random
+  ...['charter', 'blueprint', 'research', 'perk', 'recruit', 'event'].map((k): Persona => ({ id: `rand-${k}`, desc: `expert, ${k} choices at random`, every: 1, staffEvery: 3, micro: true, plan: true, noise: 0, build: true, maxPlace: 1, native: true, randomize: [k] })),
+];
+
+/** in-game hours per real second at 1x and at the fastest speed (src/main.ts), and the night skip */
+const SPEED_1X = 0.27, SPEED_FAST = 1.1, NIGHT_SKIP = 4;
+/** a person reading and answering a decision card */
+const CARD_SECONDS = 10;
+
+export interface RunResult {
+  persona: string; seed: number; status: string; day: number; charterDays: number[]; deaths: number; departures: number;
+  firstLossDay: number | null; peakPop: number; endPop: number; minMood: number; commands: number; commandsPerDay: number;
+  decisions: Record<string, number>; awakeHours: number; nightHours: number; min1x: number; minFast: number; charters: string[];
+}
+
+function play(p: Persona, seed: number, maxDays: number): RunResult {
+  Object.assign(BOT, { staff: true, foodRules: true, storage: true, recipes: true, winPlan: true, finaleRoutes: true, effortPick: true, randomize: p.randomize ?? [] });
+  if (!p.plan) Object.assign(BOT, { winPlan: false, finaleRoutes: false, effortPick: false });
+  COMMANDS.n = 0; COMMANDS.byType = {};
+  const w: World = createWorld(seed);
+  let r = seed ^ 0x5bd1e995;
+  const rand = () => ((r = (Math.imul(r, 1103515245) + 12345) >>> 0) / 4294967296);
+  const decisions: Record<string, number> = {};
+  const charterDays: number[] = [];
+  let firstLossDay: number | null = null, minMood = 100, awake = 0, night = 0;
+  const decide = () => {
+    for (const d of w.decisions) decisions[d.kind] = (decisions[d.kind] ?? 0) + 1;
+    autoDecide(w, p.noise > 0 && rand() < p.noise ? 'random' : 'greedy', rand);
+  };
+  if (!p.native) Object.assign(BOT, { staff: false, foodRules: false, storage: false, recipes: p.micro });
+  let h = 0, seen = '';
+  const changeKey = () => `${w.buildings.filter(b => b.built).length}|${w.charter}`;
+  while (w.status === 'playing' && day(w) <= maxDays) {
+    if (w.decisions.length) decide();
+    for (let t = 0; t < TICKS_PER_HOUR; t++) {
+      if (everyoneAsleep(w)) night++; else awake++;
+      tick(w);
+      if (w.decisions.length) decide();
+    }
+    h++;
+    if (p.native) autoBuild(w);
+    else if ((Math.round(w.hour) - 9) % p.every === 0) {
+      if (p.build) for (let k = 0; k < p.maxPlace; k++) { const n = w.buildings.length; autoBuild(w); if (w.buildings.length === n) break; }
+      if (p.micro) { autoFoodRules(w); autoStorage(w); }
+    }
+    if (!p.native && p.staffEvery && (Math.round(w.hour) - 9) % p.staffEvery === 0) staff(w, !!p.soft);
+    if (p.staffOnChange && (Math.round(w.hour) - 9) % p.every === 0 && changeKey() !== seen) { staff(w, !!p.soft); seen = changeKey(); }
+    if (w.chartersDone.length > charterDays.length) charterDays.push(+(w.hour / 24).toFixed(2));
+    if (firstLossDay == null && w.stats.deaths + w.stats.departures > 0) firstLossDay = +(w.hour / 24).toFixed(2);
+    if (Math.round(w.hour) % 24 === 12 && alive(w).length) minMood = Math.min(minMood, avgMood(w));
+  }
+  const nCards = Object.entries(decisions).filter(([k]) => k !== 'charter-complete').reduce((a, [, n]) => a + n, 0);
+  const awakeHours = awake / TICKS_PER_HOUR, nightHours = night / TICKS_PER_HOUR;
+  const realMin = (speed: number) => (awakeHours / speed + nightHours / (speed * NIGHT_SKIP) + nCards * CARD_SECONDS) / 60;
+  const days = w.hour / 24;
+  return {
+    persona: p.id, seed, status: w.status === 'playing' ? 'timeout' : w.status, day: +days.toFixed(2), charterDays, charters: [...w.chartersDone],
+    deaths: w.stats.deaths, departures: w.stats.departures, firstLossDay, peakPop: w.stats.peakPop, endPop: alive(w).length,
+    minMood: Math.round(minMood), commands: COMMANDS.n, commandsPerDay: +(COMMANDS.n / Math.max(1, days)).toFixed(1), decisions,
+    awakeHours: Math.round(awakeHours), nightHours: Math.round(nightHours), min1x: +realMin(SPEED_1X).toFixed(1), minFast: +realMin(SPEED_FAST).toFixed(1),
+  };
+}
+
+/** the bot's staffing pass, then (soft) each locked grid opened up: planned trade 1, building 2, the rest 3, disliked 4 */
+function staff(w: World, soft: boolean) {
+  autoStaff(w);
+  if (!soft) return;
+  for (const c of alive(w)) {
+    if (!isFocused(w, c)) continue;
+    const t = tradeOf(w, c);
+    const prios: Partial<Record<WorkKind, number>> = { building: t ? 2 : 1 };
+    for (const k of JOB_KINDS) prios[k] = k === t ? 1 : k === c.dislikes ? 4 : 3;
+    apply(w, { type: 'prios', colonist: c.id, prios });
+  }
+}
+
+/**
+ * KNOBS='{"recruitEvery":2,"tally":0.6}': pacing what-ifs, applied in every worker. recruitEvery: days between recruit
+ * offers in every season (and the first offer that day); tally: charter goods counts (meals eaten, drinks drunk,
+ * planks made, renown) scaled by this; finale 'good': the finale's meals and drinks may be good-tier.
+ */
+const KNOBS = JSON.parse(process.env.KNOBS ?? '{}') as { recruitEvery?: number; tally?: number; finale?: 'good' };
+// finale 'good': the finale takes good meals and any drink, not only quality ones
+if (KNOBS.finale === 'good') { SLOTS.feastMeal.members = atLeast(MEALS, 'good'); SLOTS.feastDrink.members = [...DRINKS]; }
+if (KNOBS.recruitEvery) { for (const k of Object.keys(START.seasons.recruitEvery) as (keyof typeof START.seasons.recruitEvery)[]) START.seasons.recruitEvery[k] = KNOBS.recruitEvery; START.firstRecruitDay = Math.min(START.firstRecruitDay, KNOBS.recruitEvery + 1); }
+if (KNOBS.tally) for (const c of CHARTERS) for (const m of c.metric.kind === 'all' ? c.metric.parts : [c.metric]) if (m.kind === 'tally' || m.kind === 'renown') m.amount = Math.max(1, Math.round(m.amount * KNOBS.tally!));
+
+const seedsFor = (n: number) => Array.from({ length: n }, (_, i) => 1000 + i * 7919);
+
+async function main() {
+  if (process.argv[2] === 'run') {
+    const p = PERSONAS.find(x => x.id === process.argv[3]);
+    if (!p) throw new Error(`no persona ${process.argv[3]}`);
+    const maxDays = Number(process.argv[5] ?? 60);
+    for (const s of process.argv[4].split(',').map(Number)) process.stdout.write(JSON.stringify(play(p, s, maxDays)) + '\n');
+    return;
+  }
+  const runs = Number(process.argv[2] ?? 24), maxDays = Number(process.argv[3] ?? 60);
+  const pick = process.argv[4] && process.argv[4] !== 'all' ? process.argv[4].split(',') : PERSONAS.map(p => p.id);
+  const procs = Number(process.argv[5] ?? 4);
+  const jobs: { persona: string; seeds: number[] }[] = [];
+  const seeds = seedsFor(runs), chunk = Math.max(1, Math.ceil(runs / 3));
+  for (const id of pick) for (let i = 0; i < seeds.length; i += chunk) jobs.push({ persona: id, seeds: seeds.slice(i, i + chunk) });
+  const results: RunResult[] = [];
+  let next = 0, done = 0;
+  const t0 = Date.now();
+  await Promise.all(Array.from({ length: procs }, async () => {
+    while (next < jobs.length) {
+      const job = jobs[next++];
+      await new Promise<void>((res, rej) => {
+        const child = spawn(process.execPath, ['--import', 'tsx', 'tools/personas.ts', 'run', job.persona, job.seeds.join(','), String(maxDays)], { stdio: ['ignore', 'pipe', 'inherit'] });
+        let buf = '';
+        child.stdout.on('data', d => (buf += d));
+        child.on('close', code => { if (code) return rej(new Error(`${job.persona} exited ${code}`)); for (const l of buf.split('\n').filter(Boolean)) results.push(JSON.parse(l)); done++; process.stderr.write(`\r${done}/${jobs.length} jobs, ${Math.round((Date.now() - t0) / 1000)} s`); res(); });
+      });
+    }
+  }));
+  process.stderr.write('\n');
+  mkdirSync('dist/personas', { recursive: true });
+  const out = `dist/personas/${new Date().toISOString().replace(/[:.]/g, '-')}.json`;
+  writeFileSync(out, JSON.stringify({ runs, maxDays, results }, null, 1));
+  report(results, pick, maxDays);
+  console.log(`\nraw results: ${out}`);
+}
+
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : NaN);
+const med = (xs: number[]) => { if (!xs.length) return NaN; const s = [...xs].sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; };
+const f = (x: number, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-');
+export function report(results: RunResult[], ids: string[], maxDays: number) {
+  console.log(`\nmaxDays=${maxDays}. win/lost/stall: share of runs. c1/c2/win: median day each charter finished (runs that got there). min@1x: median real minutes at 1x for winners (cards at ${CARD_SECONDS} s).`);
+  console.log(['persona'.padEnd(16), 'win', 'lost', 'stall', ' c1', ' c2', 'win', 'min@1x', 'min@fast', 'deaths', 'left', 'lossRun', 'cmd/day', 'minMood'].join('\t'));
+  for (const id of ids) {
+    const rs = results.filter(r => r.persona === id); if (!rs.length) continue;
+    const share = (s: string) => `${Math.round((rs.filter(r => r.status === s).length / rs.length) * 100)}%`;
+    const won = rs.filter(r => r.status === 'won');
+    const cday = (i: number) => med(rs.filter(r => r.charterDays.length > i).map(r => r.charterDays[i]));
+    console.log([id.padEnd(16), share('won'), share('lost'), share('timeout'), f(cday(0)), f(cday(1)), f(cday(2)), f(med(won.map(r => r.min1x)), 0), f(med(won.map(r => r.minFast)), 0),
+      f(avg(rs.map(r => r.deaths)), 2), f(avg(rs.map(r => r.departures)), 2), `${Math.round((rs.filter(r => r.deaths + r.departures > 0).length / rs.length) * 100)}%`,
+      f(avg(rs.map(r => r.commandsPerDay)), 0), f(avg(rs.map(r => r.minMood)), 0)].join('\t'));
+  }
+}
+
+if (process.argv[1]?.endsWith('personas.ts')) main().catch(e => { console.error(e); process.exit(1); });

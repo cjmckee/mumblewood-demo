@@ -32,6 +32,9 @@ npx tsx tools/explain.ts 1000 1 20   # why the bot does what it does: each choic
 npx tsx tools/explain.ts 1000 1 20 decision   # only the choices (also: staff, build)
 STRAIN_K=0.05 RECRUIT_EXTRA=2 npx tsx tools/pacing.ts 50   # pacing takes experiment knobs: STRAIN_K, DRAFT_EVERY, RECRUIT_CAP, RECRUIT_EXTRA, LABORERS_PER, COMFORTS, COMFORTS_FIRST
 npx tsx tools/trace.ts 1000 40   # day-by-day trace of one run (LOG=1 adds the log)
+npx tsx tools/personas.ts 30 60   # the bot held back like people are (cadence, staffing, knowledge, off-picks): win, loss, stall, pace, real minutes per persona
+KNOBS='{"recruitEvery":2,"tally":0.6,"finale":"good"}' npx tsx tools/personas.ts 20 60 expert,casual-foreman   # pacing what-ifs
+npx tsx tools/playlog.ts metrics logs.json   # a player's play log (__game.downloadPlaylogs() in the browser): replay it and place it among the personas
 npx tsx tools/finale-check.ts   # forced checks: the small start, research, charter timing, strain, the Crown's Hall and the Long Table
 node tools/save-check.mjs        # browser check of save and resume (build first): reload, continue, start over, old saves ignored
 npx tsc -p .                   # type-check
@@ -55,6 +58,7 @@ Every push to `main` builds the game and publishes `dist/site/index.html` to Git
 | `src/sim/economy.ts` | The ledger: last-24-hour income and use for food, wood, planks and ale, jobs and open slots, laborer time |
 | `src/sim/advisor.ts` | Reads only what the player can see (thoughts, HUD, building cards) and ranks concerns with evidence and next steps |
 | `src/sim/autoplayer.ts` | A heuristic bot used by the balance harness |
+| `src/playlog.ts` | The play log: seed plus every command with game hour and real time, kept in the browser, for exact replays and calibrating bot personas |
 | `src/render/iso.ts` | PixiJS isometric vector renderer, which reads the world and never changes it |
 | `src/ui/ui.ts` | HUD, bottom sheet, placement bar and decision cards. It changes the world only through commands |
 | `src/main.ts` | Game loop, speed control and autosave |
@@ -92,6 +96,12 @@ Workshops now provision complete recipe batches in shared input/output buffers. 
 Regular tavern service uses one small serving per settler each evening; guests continue socializing afterward, including when stock runs out. See [serving behavior and watched runs](docs/tavern-servings.md).
 
 The bot now plans fine-material suppliers before the buildings they unlock, using bounded rough planks when needed. See [planning checks and watched cases](docs/fine-material-planning.md).
+
+## Pacing, difficulty and the bot
+
+See [the audit and plan](docs/pacing-difficulty-plan.md): how far the bot is from human play, which decisions matter,
+where the time goes, and the plan for run length, a loss clock, complexity, multiple settlements and bot personas as
+measuring sticks. `npm run test:ui:playlog` checks the browser play log end to end (build first).
 
 ## Checks and merge checkpoint
 

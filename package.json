@@ -15,7 +15,8 @@
     "prototype:charter": "node tools/charter-prototype.mjs",
     "test:ui:charter-animation": "node tools/charter-animation-check.mjs",
     "prototype:finale": "node tools/final-prototype.mjs",
-    "test:ui:finale": "node tools/final-ui-check.mjs"
+    "test:ui:finale": "node tools/final-ui-check.mjs",
+    "test:ui:playlog": "node tools/playlog-check.mjs"
   },
   "keywords": [],
   "author": "",

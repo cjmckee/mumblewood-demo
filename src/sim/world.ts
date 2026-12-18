@@ -1177,7 +1177,22 @@ export function costOf(b: Building): Partial<Record<InputKey, number>> {
 export const finaleHeadcount = (w: World) => Math.max(FINALE_COLONISTS, alive(w).length);
 export const sites = (w: World) => w.buildings.filter(b => !b.built);
 
+/**
+ * Commands that took effect, counted for the persona harness (tools/personas.ts): how many actions a player or bot
+ * takes. A trade command that leaves the settler's trade as it was isn't counted. Nothing in the game reads this.
+ */
+export const COMMANDS = { n: 0, byType: {} as Record<string, number>, /** sees every command sent, with the hour before it and whether it was accepted */ tap: null as null | ((c: Command, hour: number, ok: boolean) => void) };
 export function apply(w: World, cmd: Command): string | null {
+  const before = cmd.type === 'trade' ? (() => { const c = colonistById(w, cmd.colonist); return c ? `${tradeOf(w, c)}|${isFocused(w, c)}` : ''; })() : '';
+  const hour = w.hour;
+  const r = applyCommand(w, cmd);
+  COMMANDS.tap?.(cmd, hour, r === null);
+  if (r === null && !(cmd.type === 'trade' && (() => { const c = colonistById(w, cmd.colonist); return c ? `${tradeOf(w, c)}|${isFocused(w, c)}` : ''; })() === before)) {
+    COMMANDS.n++; COMMANDS.byType[cmd.type] = (COMMANDS.byType[cmd.type] ?? 0) + 1;
+  }
+  return r;
+}
+function applyCommand(w: World, cmd: Command): string | null {
   switch (cmd.type) {
     case 'assign': {
       const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.';
