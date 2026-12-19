@@ -3,6 +3,26 @@
 December 2026. Measured on `main` at 3b65e16 with the new persona harness (`tools/personas.ts`). 30 seeds per persona
 unless noted, runs stopped at day 60. With 30 runs, a win rate of 77% is good to about ±8 points.
 
+## Update 2: players as levers, and a correction (December 19, overnight)
+
+- **Correction: 30 seeds were the easy maps.** The harness's first 30 seeds happen to be easier than average: the
+  expert wins 24 of them but only 8 of the next 30. On 120 seeds, every type does worse than the 30-seed tables in §8
+  say. The real standings (day 45) are expert 53%, engaged 51%, casual 26%, novice 30% (§9.4). From now on, compare
+  on 100+ seeds.
+- **Map difficulty swamps play skill.** On 16% of maps nobody wins, and there's no map that all four types win. Maps
+  whose resource site is grain soil come out worse (§9.4).
+- **The expert is no longer a ceiling.** It wins about as often as the engaged type. Its extra attention and planning
+  buy little once the foreman staffs.
+- **Player types are now a skill per lever** (§9). With no playtests, these are stated assumptions: how often each
+  type looks, how much of what the game shows it uses, and how carelessly it makes each kind of choice.
+- **The blueprint card shows routes:** what the charter needs from each option, and which options lead toward the
+  finale. Charter 2 comes 1–4 days sooner for the human-like types (§9.2).
+- **The bot misplayed events.** At every event, `tools/option-value.ts` plays each answer forward ten days and
+  compares the outcomes. On four events the measured best answer is the one the bot never took, and the bot now
+  takes it (§9.3). Several events have one answer that's best 80–90% of the time: those aren't real decisions.
+  Recruit picks don't matter at all yet.
+- **A staffing bug fixed:** a mill could take both crafters while the bakery waited for planks.
+
 ## Update: phases 2–4 built (December 19)
 
 The clock, abandoning, a shorter run and fewer cards are in the game. §8 has the details and the numbers. In brief:
@@ -333,6 +353,8 @@ two. So the fix is the clock, plus lighter asks, rather than filtering the offer
 
 ### Results (30 seeds, day 45; the foreman on unless noted)
 
+These 30 seeds turned out to be easier than average maps; §9.4 has the same types on 120 seeds.
+
 | Persona | Win | Lost | Recalled | Still going | Charter 1 | Charter 2 | Win day | Loss day | Min at 1x / fastest | Cards |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
 | expert, no foreman | 50% | 30% | 27% | 20% | 7.7 | 21.5 | 30.3 | 20.0 | 40 / 14 | 30 |
@@ -423,7 +445,8 @@ The reasoning behind the numbers:
 
 ### 9.1 What each lever is worth
 
-The engaged type with one lever at a time played at its best or its worst (30 seeds, day 45). The progress score is
+The engaged type with one lever at a time played at its best or its worst (30 seeds, day 45; these are the easy
+first 30 maps of §9.4, so read the gaps between rows, not the absolute rates). The progress score is
 charters finished plus the open charter's share done, averaged at day 30 (a win counts 3). It moves more smoothly
 than win rate, which at 30 seeds is only good to about ±9 points.
 
@@ -494,6 +517,53 @@ answer, plays ten days on with the expert bot, and compares progress (40 runs).
 - **Recruits.** No pick measures better than another, and sending everyone away is about as good (+0.02, within
   noise). The recruit choice doesn't matter yet: traits and wants don't move outcomes in a short run. That makes it a
   card to cut or make sharper.
+
+### 9.4 Standings on 120 seeds, and where runs die
+
+| Type | Win | Lost | Still going | Charter 1 | Charter 2 | Win day | Progress, day 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| expert | 53% | 39% | 8% | 7.0 | 19.2 | 31.4 | 2.20 |
+| engaged | 51% | 37% | 13% | 6.6 | 19.6 | 32.3 | 2.18 |
+| casual | 26% | 64% | 10% | 6.8 | 20.9 | 37.3 | 1.65 |
+| novice | 30% | 63% | 8% | 7.0 | 21.7 | 35.4 | 1.61 |
+
+- **Seeds.** The expert wins 24 of the first 30 seeds, 8 of the next 30, and 8–11 of 20 on three other blocks
+  checked. The seed number's size doesn't matter (the same seed gives the same run alone or in a batch); the first 30
+  maps are just easy ones. Persona win rates need 100+ seeds. Novice ahead of casual is within the noise.
+- **Maps.** Of 120 maps, 19 are won by none of the four types, and none by all four (`tools/map-difficulty.ts`).
+  Maps whose resource sites include grain soil score 1.80 against 1.99 for the rest, and meadows help a little.
+  Raising spring field and orchard yields from 40% to 80% didn't change that, so the cause is still open. For the
+  multi-settlement layer this is useful: map difficulty is real and measurable, so the region map can show it, in
+  the way Against the Storm shows a site's difficulty.
+- **Where runs die.** Most losses come during charter 2, the rank-2 charters. Finish rates once picked (expert and
+  engaged, 120 seeds):
+
+  | Rank-2 charter | Picked | Finished | Median days |
+  | --- | ---: | ---: | ---: |
+  | Daily bread | 60 | 83% | 9.5 |
+  | Something hot | 55 | 78% | 10.8 |
+  | A good table | 51 | 78% | 11.1 |
+  | The cellar | 44 | 70% | 16.3 |
+  | Hale and hearty | 8 | 63% | 8.9 |
+  | Raise the roof | 7 | 57% | 18.5 |
+  | A varied table | 7 | 14% | 13.6 |
+  | Something for everyone | 2 | 0% | – |
+
+  The two variety charters are still traps, though the bot rarely picks them. The finale is the other wall: the
+  Crown's Hall is won in 70% of attempts (117 of 167).
+- **The expert isn't a ceiling.** It wins 53% against the engaged type's 51%. The bands in §5.5 assumed a bot that
+  plays near-perfectly. Until the bot is better, the bands describe the game's shape relative to the expert, not
+  absolute rates: engaged at about the expert's level, casual and novice about half of it.
+
+### 9.5 What's next
+
+1. **Make the expert a real ceiling.** Find what separates a won map from a lost one for the expert (food early,
+   the rank-2 chain, the Hall), and fix the bot there. Until then, judge balance by gaps between types, not by
+   absolute win rates.
+2. **Even out maps.** Work out why soil maps are harder. Then either give every map a minimum, or show difficulty on
+   the region map and make it part of the choice.
+3. **Cut or rebalance dead decisions.** Recruit picks and the events with an answer that wins 80%+ of the time.
+4. **Retune the clock last,** on 120 seeds against these types.
 
 ## Caveats
 

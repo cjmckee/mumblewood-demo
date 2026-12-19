@@ -114,6 +114,8 @@ export interface RunResult {
   /** a loss: to the Crown's patience or to too many gone */
   lostTo?: string; cards: number;
   p15: number; p30: number;
+  /** the charter open when the run ended */
+  atEnd?: string | null;
   stuck?: { charter: string | null; tier: number; days: number; ratio: number; parts: string[]; built: string[] };
 }
 
@@ -175,7 +177,7 @@ export function play(p0: Persona, seed: number, maxDays: number, onHour?: (w: Wo
     deaths: w.stats.deaths, departures: w.stats.departures, firstLossDay, peakPop: w.stats.peakPop, endPop: alive(w).length,
     minMood: Math.round(minMood), commands: COMMANDS.n, commandsPerDay: +(COMMANDS.n / Math.max(1, days)).toFixed(1), decisions,
     awakeHours: Math.round(awakeHours), nightHours: Math.round(nightHours), min1x: +realMin(SPEED_1X).toFixed(1), minFast: +realMin(SPEED_FAST).toFixed(1),
-    lostTo: w.lostTo, cards: nCards, p15: progressAt[15], p30: progressAt[30],
+    lostTo: w.lostTo, cards: nCards, p15: progressAt[15], p30: progressAt[30], atEnd: w.charter,
     stuck: w.status !== 'playing' ? undefined : {
       charter: w.charter, tier: w.charterTier, days: +(days - (charterDays.at(-1) ?? 0)).toFixed(1), ratio: +(charterProgress(w)?.ratio ?? 0).toFixed(2),
       parts: charterRequirements(w).map(r => `${r.label} ${Math.floor(r.value)}/${r.target}`),
