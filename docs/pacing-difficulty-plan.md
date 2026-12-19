@@ -535,7 +535,7 @@ answer, plays ten days on with the expert bot, and compares progress (40 runs).
   Raising spring field and orchard yields from 40% to 80% didn't change that, so the cause is still open. For the
   multi-settlement layer this is useful: map difficulty is real and measurable, so the region map can show it, in
   the way Against the Storm shows a site's difficulty.
-- **Where runs die.** Most losses come during charter 2, the rank-2 charters. Finish rates once picked (expert and
+- **Where runs die** (before the charter rebalance of §9.5). Most losses come during charter 2, the rank-2 charters. Finish rates once picked (expert and
   engaged, 120 seeds):
 
   | Rank-2 charter | Picked | Finished | Median days |
@@ -555,14 +555,45 @@ answer, plays ten days on with the expert bot, and compares progress (40 runs).
   plays near-perfectly. Until the bot is better, the bands describe the game's shape relative to the expert, not
   absolute rates: engaged at about the expert's level, casual and novice about half of it.
 
-### 9.5 What's next
+### 9.5 Charter offers, measured and rebalanced
+
+`tools/option-value.ts charter` plays each offered charter fourteen days on with the expert (80 runs). Each charter's
+lead over the others offered with it, before and after lightening five of them:
+
+| Charter | Rank | Change | Lead before | Lead after |
+| --- | ---: | --- | ---: | ---: |
+| Something hot | 2 | – | +0.36 | +0.34 |
+| A good table | 2 | – | +0.36 | +0.31 |
+| Hale and hearty | 2 | – | +0.35 | +0.31 |
+| Rested | 1 | – | +0.13 | +0.12 |
+| Daily bread | 2 | – | +0.15 | +0.10 |
+| Settled | 1 | – | +0.06 | +0.07 |
+| The cellar | 2 | 12 → 8 drinks drunk | −0.04 | **+0.04** |
+| The Crown's Hall | 3 | – | +0.10 | +0.04 |
+| Raise the roof | 2 | 10 → 6 drinks drunk | −0.16 | **−0.04** |
+| The Long Table | 3 | – | −0.10 | −0.04 |
+| First planks | 1 | – | −0.04 | −0.07 |
+| Woodsmoke | 1 | 8 → 6 smoked fish | −0.13 | −0.11 |
+| A varied table | 2 | 20 → 12 renown | −0.21 | −0.27 |
+| Something for everyone | 2 | 15 → 10 renown | −0.49 | −0.52 |
+
+- **The two drink charters were too long and are now in line.**
+- **Lowering the amount didn't help the variety charters or Woodsmoke.** What holds them back is structural: two kinds
+  mean two separate chains, and Woodsmoke needs a dock and a smokehouse both drafted. They're a pick a person can't
+  know is bad. Either take them out of the offer, or offer them only once the colony can already make one kind (or
+  owns a dock): a decision for you.
+- On 120 seeds, the lighter charters move engaged from 51% to 55%, casual from 26% to 29% and novice from 30% to 32%
+  (progress at day 30 up for all three). The expert, which rarely picks them, stays at 49–53%.
+
+### 9.6 What's next
 
 1. **Make the expert a real ceiling.** Find what separates a won map from a lost one for the expert (food early,
    the rank-2 chain, the Hall), and fix the bot there. Until then, judge balance by gaps between types, not by
    absolute win rates.
 2. **Even out maps.** Work out why soil maps are harder. Then either give every map a minimum, or show difficulty on
    the region map and make it part of the choice.
-3. **Cut or rebalance dead decisions.** Recruit picks and the events with an answer that wins 80%+ of the time.
+3. **Cut or rebalance dead decisions.** Recruit picks, the events with an answer that wins 80%+ of the time, and the
+   variety charters and Woodsmoke (§9.5).
 4. **Retune the clock last,** on 120 seeds against these types.
 
 ## Caveats

@@ -3,14 +3,14 @@
 // choices for these cards are hand-written rules; this says which option actually leaves the colony further along, so
 // the rules can be checked and the bot kept an honest measuring stick (docs/pacing-difficulty-plan.md §9).
 //
-// Usage: npx tsx tools/option-value.ts <event|research|recruit> [runs=24] [horizonDays=8] [procs=4]
+// Usage: npx tsx tools/option-value.ts <event|research|recruit|charter|blueprint> [runs=24] [horizonDays=8] [procs=4]
 //        npx tsx tools/option-value.ts run <kind> <seed,seed,...> <horizonDays>   (one worker: JSON lines)
 import { spawn } from 'node:child_process';
 import { createWorld, tick, apply, TICKS_PER_HOUR, World, Decision, charterProgress, day } from '../src/sim/world';
 import { autoDecide, autoBuild } from '../src/sim/autoplayer';
 import { EVENTS } from '../src/sim/content';
 
-type Kind = 'event' | 'research' | 'recruit';
+type Kind = 'event' | 'research' | 'recruit' | 'charter' | 'blueprint';
 interface Sample { seed: number; day: number; key: string; options: string[]; scores: number[] }
 
 /** progress: charters finished plus the open one's share done; a win is 3, a loss costs a whole charter */
@@ -19,11 +19,11 @@ const hour = (w: World) => { autoDecide(w); for (let t = 0; t < TICKS_PER_HOUR; 
 
 function optionsOf(w: World, d: Decision): { labels: string[]; values: number[] } {
   if (d.kind === 'event') { const ev = EVENTS.find(e => e.id === d.eventId)!; return { labels: ev.options.map(o => o.label), values: ev.options.map((_, i) => i) }; }
-  if (d.kind === 'research') return { labels: [...d.options], values: d.options.map((_, i) => i) };
+  if (d.kind === 'research' || d.kind === 'charter' || d.kind === 'blueprint') return { labels: [...d.options], values: d.options.map((_, i) => i) };
   if (d.kind === 'recruit') return { labels: [...d.options.map((c, i) => `#${i}${c.fee ? ` (${c.fee} gold)` : ''}`), 'send all away'], values: [...d.options.map((c, i) => ((c.fee ?? 0) > w.gold ? -1 : i)), 99] };
   return { labels: [], values: [] };
 }
-const keyOf = (d: Decision) => (d.kind === 'event' ? d.eventId : d.kind);
+const keyOf = (d: Decision) => (d.kind === 'event' ? d.eventId : d.kind === 'charter' ? `charter (tier ${d.tier})` : d.kind);
 
 function runSeed(kind: Kind, seed: number, horizon: number, maxDays = 40): Sample[] {
   const w = createWorld(seed); apply(w, { type: 'foreman', on: true });
@@ -46,7 +46,8 @@ function runSeed(kind: Kind, seed: number, horizon: number, maxDays = 40): Sampl
         autoDecide(w);
         continue;
       }
-      autoDecide(w); break;
+      autoDecide(w, 'greedy', Math.random, kind);
+      if (!w.decisions.length || w.decisions[0].kind !== kind) break;
     }
   };
   while (w.status === 'playing' && day(w) <= maxDays) {
@@ -84,16 +85,16 @@ async function main() {
         leads.push(s.scores[i] - mean); best.push(s.scores[i] >= Math.max(...ok) - 1e-9 ? 1 : 0);
       }
       if (!leads.length) continue;
-      const label = kind === 'research' ? 'slot ' + i : ss[0].options[i];
+      const label = kind === 'event' || kind === 'recruit' ? ss[0].options[i] : 'slot ' + i;
       cols.push(`${label}: ${(leads.reduce((a, b) => a + b, 0) / leads.length >= 0 ? '+' : '')}${(leads.reduce((a, b) => a + b, 0) / leads.length).toFixed(3)} (${Math.round(100 * best.reduce((a, b) => a + b, 0) / best.length)}%)`);
     }
     console.log(`${key}\t${ss.length}\t${cols.join(' | ')}`);
   }
-  if (kind === 'research') {
-    // research options are projects: their lead wherever they were offered
+  if (kind === 'research' || kind === 'charter' || kind === 'blueprint') {
+    // these options are projects, charters or buildings: their lead wherever they were offered
     const lead = new Map<string, number[]>();
     for (const s of samples) { const ok = s.scores.filter(Number.isFinite); const mean = ok.reduce((a, b) => a + b, 0) / ok.length; s.options.forEach((o, i) => lead.set(o, [...(lead.get(o) ?? []), s.scores[i] - mean])); }
-    console.log('\nproject\tn\tmean lead');
+    console.log(`\n${kind === 'research' ? 'project' : kind}\tn\tmean lead`);
     for (const [o, xs] of [...lead].sort((a, b) => b[1].reduce((x, y) => x + y, 0) / b[1].length - a[1].reduce((x, y) => x + y, 0) / a[1].length)) console.log(`${o}\t${xs.length}\t${(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(3)}`);
   }
 }

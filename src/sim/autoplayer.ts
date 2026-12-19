@@ -2,7 +2,7 @@
 // It reads the active charter and plays towards it, the way a person would.
 import { WANT_BY_ID, WantId, BUILDING_BY_ID, BUILDINGS, CATEGORIES, CharterMetric, RESEARCH_BY_ID, EVENTS, ResourceId, MEALS, RAW_FOODS, RESOURCES, Recipe, InputKey, membersOf, recipeRate, LORE_BOOST, GUILD_BOOST, RENOWN, TIER, TIER_STAGE, SLOTS, FINALE_COLONISTS, JobKind, JOB_KINDS, renownFor } from './content';
 import { assess, Concern, defsOf, KIND_DEFS } from './advisor';
-import { isFocused, FOREMAN, canAbandon, patiencePerDay, workProgress } from './world';
+import { isFocused, FOREMAN, canAbandon, patiencePerDay, workProgress, type Decision } from './world';
 import { World, feastUnservedDrinks, feastUnservedMeals, orderedRecipes, costOf, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS, workshopInputPlan, apply, alive, beds, mealTotal, sites, findSpot, CENTER, avgMood, built, MAP_SIZE, pathAt, terrainAt, T_WATER, bdef, workersAt, blockedReason, opinion, Building, Colonist, hourOfDay, charterProgress, buildingByUid, yieldIn, storageFree, storages, FOODS, GOODS, bedridden, foodTotal, currentRecipe, drinkTotal, siteOk, enabledRecipes, recipesOf, rerollCost, stockOf, usableHere, charterDef, charterHelpers, feastCheck, desks, researchLeft, edibleTotal, doorTile, centerOf, winterStores, storageCap, stored, lastDay, lastDayHours, remainingCost, seasonYield, recipeOn, spotOf, canPlace, coversPath, efficiencyAt, footprint, BUILD_MIN, BUILD_MAX, blockedGrid, storePrio, workHours, tradeOf, workPrio, wantMet, wantSupported } from './world';
 import { seasonOf } from './seasons';
 import { START } from './scenario';
@@ -904,9 +904,11 @@ function progressIf(w: World, id: string) {
 const charterKind = (w: World) => charterDef(w.charter)?.metric.kind;
 const day = (w: World) => Math.floor(w.hour / 24) + 1;
 
-export function autoDecide(w: World, style: 'greedy' | 'random' = 'greedy', rand = Math.random) {
+export function autoDecide(w: World, style: 'greedy' | 'random' = 'greedy', rand = Math.random, stopAt?: Decision['kind']) {
   while (w.decisions.length) {
     const d = w.decisions[0];
+    // a tool stepping in on this kind of card (tools/option-value.ts) takes it from here
+    if (stopAt && d.kind === stopAt) return;
     // An acknowledgement consumes no choice RNG and changes no strategy or rewards.
     if (d.kind === 'charter-complete') { apply(w, { type: 'resolve', option: 0 }); continue; }
     let option = 0;
