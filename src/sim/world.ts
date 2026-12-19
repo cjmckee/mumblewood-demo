@@ -1812,9 +1812,10 @@ function illnessHourly(w: World) {
     }
   }
 }
-function outbreak(w: World) {
+/** the flu: two or three healthy settlers fall ill (one fewer with quarantine), or just `size` */
+function outbreak(w: World, size?: number) {
   const healthy = shuffle(w, alive(w).filter(c => !c.illness));
-  const n = Math.min(healthy.length, 2 + Math.floor(nextRand(w) * 2) - (knows(w, 'quarantine') ? 1 : 0));
+  const n = Math.min(healthy.length, size ?? 2 + Math.floor(nextRand(w) * 2) - (knows(w, 'quarantine') ? 1 : 0));
   for (const c of healthy.slice(0, n)) fallIll(w, c, 'flu');
   addLog(w, `Frontier flu! ${healthy.slice(0, n).map(first).join(', ')} came down with it.`, 'bad');
   spawnErrand(w, JOB_EVENTS.find(j => j.id === 'remedy')!);
@@ -1829,6 +1830,11 @@ function everyone(w: World, key: string, label: string, value: number, hours: nu
 function applyEventEffect(w: World, effect: string) {
   switch (effect) {
     case 'payFood20': takeFood(w, 20); addLog(w, 'The goblin stamps something and leaves. Nobody can read the stamp.'); break;
+    case 'feverSendOff':
+      if (edibleTotal(w) >= 10) { takeFood(w, 10); addLog(w, 'The travellers take the food and go, coughing politely.'); outbreak(w, 1); }
+      else { addLog(w, 'There wasn\u2019t enough food to spare, so the travellers stay the night.', 'bad'); outbreak(w); }
+      break;
+    case 'feverTakeIn': w.gold += 15; addLog(w, 'The travellers leave 15 gold on the table, and a cough in every bed.', 'bad'); outbreak(w); break;
     case 'graffiti': everyone(w, 'graffiti', 'Goblin graffiti everywhere', -6, 48); addLog(w, 'By morning, every wall says something rude in Goblin.', 'bad'); break;
     case 'bardPlay':
       if (drinkableTotal(w) >= 6) { takeDrink(w, 6, 'bard'); everyone(w, 'bard', 'Heard a wonderful ballad', 6, 24); const e = ease(w, 0.08); addLog(w, `The ballad is long, but it rhymes. Everyone cries a little.${e ? ` Strain eases by ${e}.` : ''}`, 'good'); }
@@ -3399,7 +3405,7 @@ export function recruitInterval(w: World): number {
 }
 
 /** Offer choices only when their subject exists in the colony. */
-export const eventFits = (w: World, req?: EventDef['requires']) => !req || (req === 'couple' ? couples(w) > 0 : req === 'crops' ? built(w).some(b => ['field', 'orchard'].includes(b.def)) : w.strain >= 6);
+export const eventFits = (w: World, req?: EventDef['requires']) => !req || (req === 'couple' ? couples(w) > 0 : req === 'crops' ? built(w).some(b => ['field', 'orchard'].includes(b.def)) : req === 'outbreak' ? false : w.strain >= 6);
 /** the colony is having a bad time: low mood, a recent death or departure, or nearly out of food */
 export function struggling(w: World) {
   const pop = alive(w).length;
@@ -3438,7 +3444,8 @@ function triggerEvent(w: World) {
   for (const p of shuffle(w, pool(tier).filter(p => choicesOk || p.kind !== 'choice'))) {
     if (p.kind === 'job' && !spawnErrand(w, p.def)) continue;
     if (p.kind === 'choice') w.decisions.push({ kind: 'event', eventId: p.def.id });
-    if (p.kind === 'outbreak') outbreak(w);
+    // the flu comes as a choice first (the 'fever' event): how many catch it is the player's call
+    if (p.kind === 'outbreak') w.decisions.push({ kind: 'event', eventId: 'fever' });
     st.threat -= p.cost; st.counts[tier]++; last[p.kind === 'outbreak' ? 'flu' : p.def.id] = w.hour;
     if (tier === 'major') st.lastMajor = w.hour;
     break;

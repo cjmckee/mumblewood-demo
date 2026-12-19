@@ -16,8 +16,10 @@ unless noted, runs stopped at day 60. With 30 runs, a win rate of 77% is good to
   few buildings and a low patience meter do. A slow first charter and the flu are the two clear early signals; most
   losses are to the Crown's patience (§10.3).
 - **For the design:** skill shows across runs, not within one, which suits many short settlements. But a player
-  can't tell a bad decision from bad dice yet. The next steps make causes visible and turn the flu into a decision
-  (§10.4–10.5).
+  can't tell a bad decision from bad dice yet (§10.4).
+- **The flu is now a decision** (§10.5): a card before each outbreak. Wins rise for every type, most for careful
+  play (expert 59% → 68%, novice 32% → 35%), deaths fall by half or more, and the flu no longer swings the expert's
+  runs.
 
 ## Update 2: players as levers, and a correction (December 19, overnight)
 
@@ -607,7 +609,7 @@ lead over the others offered with it, before and after lightening five of them:
 
 ### 9.6 What's next
 
-Superseded by §10.5.
+Superseded by §10.6.
 
 ## 10. Update 3: noise, standings on 360 maps, and what decides a run
 
@@ -682,11 +684,36 @@ against the outcome (240 runs each, expert and engaged):
   (§8). The expert's ceiling is set by the economy and the dice. The clock is the last thing to tune, once the levers
   above have moved the ceiling.
 
-### 10.5 What's next (replaces §9.6)
+### 10.5 The flu is now a decision
+
+When the storyteller picks an outbreak, a card comes first: **A cough at the gate**. Travellers with the flu ask for
+a bed. *Food for the road* (10 food) sends them on, and one settler catches it. *Give them a bed* brings 15 gold, and
+two or three catch it, as every outbreak did before. The card is never drawn on its own (`tools/fever-check.ts`). The
+bot sends them on when it can spare the food and keep two days' worth per settler.
+
+On 360 maps, paired by map, against the same types before the card (day 45):
+
+| Type | Win before | Win with the card | Difference | Progress, day 30 | Deaths per run |
+| --- | ---: | ---: | --- | --- | --- |
+| expert | 59% | 68% | +8.3 ± 2.3 * | 2.32 → 2.45 * | 0.39 → 0.11 |
+| engaged | 52% | 58% | +5.6 ± 2.2 * | 2.15 → 2.25 * | 0.39 → 0.19 |
+| casual | 33% | 35% | +2.5 ± 1.9 | 1.74 → 1.78 * | 0.30 → 0.14 |
+| novice | 32% | 35% | +3.6 ± 1.8 | 1.72 → 1.77 * | 0.22 → 0.17 |
+
+\* more than twice the standard error.
+
+- **The swing became a choice.** Catching the flu by day 15 used to take the expert from 61% to 39% wins; now it's
+  63% against 64% (z −0.1). For careless types the swing stays, because they sometimes give the bed.
+- **Careful play pays more.** The expert gains most and the novice least: the expert–novice gap grows from 27 to 33
+  points. That's the kind of change the plan wants, with outcomes that follow from decisions.
+- **The game got easier overall,** which moves the standings toward the §5.5 bands. The clock can take some of that
+  back when it's retuned.
+
+### 10.6 What's next (replaces §9.6)
 
 1. **Show causes:** patience drain reasons on the meter, mood causes, and an end-of-run account.
-2. **Make the flu a decision:** a warning and a preparation choice; measure it with `what-decides` (the flu's swing
-   should shrink for the expert and stay for careless types).
+2. **Give other run-swinging moments the same treatment:** `what-decides` after the card shows no other event with
+   a clear swing for the expert, so look next at the state that separates runs by day 15 (mood, a stalled build).
 3. **Speed up a slow first charter:** First planks still open at day 10 is the clearest early loss signal.
 4. **Cut dead decisions:** recruit picks, the events with a dominant answer, the variety charters and Woodsmoke.
 5. **Retune the clock last,** on 360 maps with `compare-runs`.

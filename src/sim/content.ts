@@ -455,8 +455,14 @@ export interface EventOption { label: string; detail: string; effect: string; ne
 export type Tier = 'minor' | 'moderate' | 'major';
 export interface StoryTag { tier: Tier; cost: number; seasons?: ('spring' | 'summer' | 'autumn' | 'winter')[] }
 /** Event requirements: a couple, strain of 6+, or a built field/orchard that blight can affect. */
-export interface EventDef extends StoryTag { id: string; title: string; text: string; options: EventOption[]; requires?: 'couple' | 'strain' | 'crops' }
+export interface EventDef extends StoryTag { id: string; title: string; text: string; options: EventOption[]; requires?: 'couple' | 'strain' | 'crops' | 'outbreak' }
 export const EVENTS: EventDef[] = [
+  // the flu's warning: drawn only when the storyteller picks an outbreak (requires 'outbreak'), never from the pool
+  { id: 'fever', tier: 'moderate', cost: 12, requires: 'outbreak', title: 'A cough at the gate', text: 'A family of travellers has stopped at the gate, coughing into their sleeves. Frontier flu, by the sound of it. They ask for a bed for the night.',
+    options: [
+      { label: 'Food for the road (10 food)', detail: 'They move on. One settler catches the flu anyway.', effect: 'feverSendOff', needs: { food: 10 }, short: 'They stay the night: two or three settlers catch the flu.' },
+      { label: 'Give them a bed', detail: 'They leave 15 gold in thanks. Two or three settlers catch the flu.', effect: 'feverTakeIn' },
+    ] },
   { id: 'bard', tier: 'minor', cost: 0, title: 'A travelling bard', text: 'A bard offers to play "The Ballad of Your Colony" for a modest fee. He has not yet written it.',
     options: [
       { label: 'Pay 6 drinks', detail: 'Everyone +6 mood for a day, and strain eases by 8%.', effect: 'bardPlay', needs: { drink: 6 }, short: 'The bard plays one note and leaves.' },

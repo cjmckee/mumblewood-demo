@@ -1142,6 +1142,7 @@ function canPay(w: World, effect: string) {
   const food = rawStock(w) + mealTotal(w);
   switch (effect) {
     case 'payFood20': return food > 60;
+    case 'feverSendOff': return food >= 10 + alive(w).length * 2;
     case 'bardPlay': return drinkTotal(w) >= 6;
     case 'pigeonBribe': return w.res.berries >= 15;
     case 'wedding': return mealTotal(w) >= 8 && drinkTotal(w) >= 5;
