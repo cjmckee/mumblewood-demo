@@ -3,23 +3,40 @@
 December 2026. Measured on `main` at 3b65e16 with the new persona harness (`tools/personas.ts`). 30 seeds per persona
 unless noted, runs stopped at day 60. With 30 runs, a win rate of 77% is good to about ±8 points.
 
+## Update 3: the game is noisier than the tables said (December 19, morning)
+
+- **Small changes reshuffle outcomes.** Moving when the foreman runs flips about half of all maps between won and
+  lost, and a map's outcome for one player type says nothing about another's (correlation 0.03–0.07). The map
+  barely matters; each run's dice do. On 120 maps a difference between two versions is good to about ±6 points, so
+  several earlier conclusions didn't hold up on 360 maps (§10.1). Compare versions with `tools/compare-runs.ts`.
+- **Rechecked on 360 maps:** the blueprint card helps (+4 points of win rate, but charter 2 comes no sooner); the
+  measured event answers barely matter (+2 ± 2); the foreman is as good as the bot's own staffing (59% vs 60%).
+- **Standings on 360 maps:** expert 59%, engaged 52%, casual 33%, novice 32% (§10.2).
+- **What decides a run** (`tools/what-decides.ts`): nothing at day 5 or 10 predicts it well. By day 15, low mood,
+  few buildings and a low patience meter do. A slow first charter and the flu are the two clear early signals; most
+  losses are to the Crown's patience (§10.3).
+- **For the design:** skill shows across runs, not within one, which suits many short settlements. But a player
+  can't tell a bad decision from bad dice yet. The next steps make causes visible and turn the flu into a decision
+  (§10.4–10.5).
+
 ## Update 2: players as levers, and a correction (December 19, overnight)
 
 - **Correction: 30 seeds were the easy maps.** The harness's first 30 seeds happen to be easier than average: the
   expert wins 24 of them but only 8 of the next 30. On 120 seeds, every type does worse than the 30-seed tables in §8
   say. The real standings (day 45) are expert 53%, engaged 51%, casual 26%, novice 30% (§9.4). From now on, compare
   on 100+ seeds.
-- **Map difficulty swamps play skill.** On 16% of maps nobody wins, and there's no map that all four types win. Maps
+- **Map difficulty swamps play skill.** *(Wrong: see §10. The map barely predicts a run's outcome.)* On 16% of maps nobody wins, and there's no map that all four types win. Maps
   whose resource site is grain soil come out worse (§9.4).
 - **The expert is no longer a ceiling.** It wins about as often as the engaged type. Its extra attention and planning
   buy little once the foreman staffs.
 - **Player types are now a skill per lever** (§9). With no playtests, these are stated assumptions: how often each
   type looks, how much of what the game shows it uses, and how carelessly it makes each kind of choice.
 - **The blueprint card shows routes:** what the charter needs from each option, and which options lead toward the
-  finale. Charter 2 comes 1–4 days sooner for the human-like types (§9.2).
+  finale. On 360 maps it adds about 4 points of win rate for the human-like types (§10; the earlier "charter 2
+  comes sooner" was noise).
 - **The bot misplayed events.** At every event, `tools/option-value.ts` plays each answer forward ten days and
   compares the outcomes. On four events the measured best answer is the one the bot never took, and the bot now
-  takes it (§9.3). Several events have one answer that's best 80–90% of the time: those aren't real decisions.
+  takes it (§9.3). On 360 maps that gain is small and within chance (+1.7 ± 1.8 points, §10). Several events have one answer that's best 80–90% of the time: those aren't real decisions.
   Recruit picks don't matter at all yet.
 - **A staffing bug fixed:** a mill could take both crafters while the bakery waited for planks.
 
@@ -494,7 +511,9 @@ With the card, the human-like types use the finale plan; with the old card they 
 | casual | 32% / 32% | 19.8 / 23.8 | 8% / 8% | 1.13 / 1.08 |
 | novice | 27% / 22% | 18.8 / 21.8 | 5% / 12% | 1.09 / 1.05 |
 
-Charter 2 comes 1–4 days sooner and fewer runs stall. Win-rate changes are within the noise.
+**Corrected in §10:** on 360 maps the new card adds 4.1 ± 1.3 points of win rate across the three types (engaged
+46% → 52%, casual 30% → 33%, novice 28% → 32%), and charter 2 comes no sooner (median day 19–21 either way). The
+day differences above were noise from 60 maps.
 
 ### 9.3 What each answer is worth, measured
 
@@ -527,10 +546,11 @@ answer, plays ten days on with the expert bot, and compares progress (40 runs).
 | casual | 26% | 64% | 10% | 6.8 | 20.9 | 37.3 | 1.65 |
 | novice | 30% | 63% | 8% | 7.0 | 21.7 | 35.4 | 1.61 |
 
-- **Seeds.** The expert wins 24 of the first 30 seeds, 8 of the next 30, and 8–11 of 20 on three other blocks
+- **Seeds** *(see §10: the first 30 were an unusually good draw for the expert, not easy maps; the engaged type won
+  50% of them, the same as anywhere)*. The expert wins 24 of the first 30 seeds, 8 of the next 30, and 8–11 of 20 on three other blocks
   checked. The seed number's size doesn't matter (the same seed gives the same run alone or in a batch); the first 30
   maps are just easy ones. Persona win rates need 100+ seeds. Novice ahead of casual is within the noise.
-- **Maps.** Of 120 maps, 19 are won by none of the four types, and none by all four (`tools/map-difficulty.ts`).
+- **Maps** *(corrected in §10: maps don't predict outcomes; 19 maps won by nobody is about what chance gives)*. Of 120 maps, 19 are won by none of the four types, and none by all four (`tools/map-difficulty.ts`).
   Maps whose resource sites include grain soil score 1.80 against 1.99 for the rest, and meadows help a little.
   Raising spring field and orchard yields from 40% to 80% didn't change that, so the cause is still open. For the
   multi-settlement layer this is useful: map difficulty is real and measurable, so the region map can show it, in
@@ -587,14 +607,89 @@ lead over the others offered with it, before and after lightening five of them:
 
 ### 9.6 What's next
 
-1. **Make the expert a real ceiling.** Find what separates a won map from a lost one for the expert (food early,
-   the rank-2 chain, the Hall), and fix the bot there. Until then, judge balance by gaps between types, not by
-   absolute win rates.
-2. **Even out maps.** Work out why soil maps are harder. Then either give every map a minimum, or show difficulty on
-   the region map and make it part of the choice.
-3. **Cut or rebalance dead decisions.** Recruit picks, the events with an answer that wins 80%+ of the time, and the
-   variety charters and Woodsmoke (§9.5).
-4. **Retune the clock last,** on 120 seeds against these types.
+Superseded by §10.5.
+
+## 10. Update 3: noise, standings on 360 maps, and what decides a run
+
+### 10.1 How noisy the game is
+
+- **Small changes reshuffle outcomes.** Removing the foreman's extra runs (after a building opens or someone joins)
+  flips 46–49% of the 360 maps between won and lost for each type, and the same map's results in the two versions
+  are uncorrelated (wins 0.00–0.07, day-30 progress −0.04–0.00). Changing only the bot's event answers flips 11%.
+  Anything that touches the run early or often sends it down a new path.
+- **The map doesn't predict the outcome.** Across player types on the same map, wins correlate at 0.03–0.07. The 19
+  of 120 maps nobody won (§9.4) is about what chance gives (14 expected), and the first 30 seeds were a lucky draw
+  for the expert, not easy maps: the engaged type won 50% of them, as everywhere. The soil-map gap of §9.4 is likely
+  noise too. For the meta layer, a site's difficulty would have to come from its rules (modifiers), not its terrain.
+- **What that means for measuring.** Each map behaves like a fresh draw, so pairing maps barely helps. A win rate on
+  120 maps is good to about ±4.5 points, a difference between two versions to about ±6. Rules from now on: compare on
+  360 maps; use `tools/compare-runs.ts`, which pairs maps and gives each difference its standard error; trust a
+  difference beyond two standard errors; and recheck anything surprising, because many tries make flukes.
+
+Earlier claims, rechecked (360 maps, day 45, paired by map):
+
+| Claim | Earlier | On 360 maps |
+| --- | --- | --- |
+| The blueprint card helps (§9.2) | Charter 2 comes 1–4 days sooner (60 maps) | +4.1 ± 1.3 win points across the three human-like types; charter 2 no sooner |
+| Measured event answers help (§9.3) | Four answers measured better | +1.7 ± 1.8 for the expert: within chance |
+| Lighter charters help (§9.5) | +2 to +4 per type (120 maps) | Each within chance, all three the same way: +3.1 ± 1.8 pooled |
+| The foreman staffs worse than the bot | 49% vs 60% (120 maps) | 59% with the foreman on 360 maps: no gap |
+| Dropping the foreman's extra runs | +16 ± 7 for the expert (120 maps) | −3.9 ± 3.7 expert, −1.1 engaged, +4.7 casual: no effect, not adopted |
+
+### 10.2 Standings on 360 maps
+
+| Type | Win | Lost | Still going | Charter 1 | Charter 2 | Win day | Progress, day 30 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| expert (foreman staffs) | 59% | 32% | 8% | 6.8 | 19.0 | 30.7 | 2.32 |
+| engaged | 52% | 40% | 8% | 6.6 | 19.3 | 32.3 | 2.15 |
+| casual | 33% | 58% | 10% | 6.4 | 21.0 | 34.4 | 1.74 |
+| novice | 32% | 60% | 9% | 6.5 | 20.8 | 34.5 | 1.72 |
+
+The plain expert, staffing for itself every three hours, wins 60% (120 maps). Reading the charter card instead of
+planning makes no difference to it (61%). The bands of §5.5 hold as gaps: engaged a few points under the expert,
+casual and novice about half its rate. The absolute rates are lower than the bands wanted, and the clock isn't the
+reason (§10.4).
+
+### 10.3 What decides a run
+
+`tools/what-decides.ts` records each run's events by day 15 and its state on days 5, 10 and 15, then sets them
+against the outcome (240 runs each, expert and engaged):
+
+- **Nothing early decides it.** On day 5 and day 10, every measure (people, illness, mood, losses, buildings,
+  patience, wood, goods) splits into thirds that win between 45% and 65%. A run isn't lost in its first week.
+- **By day 15 the runs have separated:** the lowest third for mood wins 37–38% against 63–67% for the rest;
+  buildings 41–42% against 68–69%; patience 39–43% against 69%.
+- **A slow first charter is the clearest early sign.** Still on First planks at day 10 wins 37–38%, against 55%
+  overall. As charter 2, Daily bread and Something hot win 65–74%; the cellar 46–61%.
+- **The flu is the one event that swings a run.** Caught by day 15, it takes the expert from 61% to 39% (z −3.0), and
+  engaged from 57% to 44%. Other events' links mostly reflect who gets them: a storehouse fire needs a storehouse,
+  so it comes to colonies already ahead (+20 points, not because fires help).
+- **Losses are the clock's.** 70 of the expert's 86 losses and 85 of the engaged type's 89 are to the Crown's
+  patience; the rest are collapse.
+
+### 10.4 What it means for the design
+
+- **Good for short runs and a meta layer.** No map is a dud and no single early moment dooms a run, so a loss is a
+  run that drifted (a slow first charter, sagging mood, a stalled build) and the patience meter shows it coming.
+  Skill shows across runs (59% against 33%), which suits many short settlements whose results the meta averages.
+- **The risk to "meaningful decisions".** In one run, a player can't tell a bad decision from bad dice. The fix is
+  to show causes, not to remove the dice: what drains patience and why, what is pulling mood down, and at the end a
+  short account of what cost the run (“the flu lost four days of work”).
+- **The flu needs to be a decision.** It's the one event that decides runs, and today it's pure dice. A warning a
+  few days ahead, with something to do about it (stock herbs, ready the clinic, keep people apart), turns the run's
+  biggest swing into the player's choice.
+- **The clock isn't retuned.** Most losses are already the clock's, and it costs only a few points against no clock
+  (§8). The expert's ceiling is set by the economy and the dice. The clock is the last thing to tune, once the levers
+  above have moved the ceiling.
+
+### 10.5 What's next (replaces §9.6)
+
+1. **Show causes:** patience drain reasons on the meter, mood causes, and an end-of-run account.
+2. **Make the flu a decision:** a warning and a preparation choice; measure it with `what-decides` (the flu's swing
+   should shrink for the expert and stay for careless types).
+3. **Speed up a slow first charter:** First planks still open at day 10 is the clearest early loss signal.
+4. **Cut dead decisions:** recruit picks, the events with a dominant answer, the variety charters and Woodsmoke.
+5. **Retune the clock last,** on 360 maps with `compare-runs`.
 
 ## Caveats
 
