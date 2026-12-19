@@ -61,6 +61,8 @@ ok(fresh && fresh.world.hour < 12, 'and the save is replaced by the new colony')
 
 // start over from the Menu tab
 await p.evaluate(() => { const g = window.__game; g.autoplay(30); g.world.named = true; g.setSpeed(0); });
+// day 2 brings the first settler: settle them in from their arrival card
+while (await p.isVisible('[data-act=settle]')) { await p.click('[data-act=settle]'); await p.waitForTimeout(150); }
 await p.click('[data-act=tab][data-arg=menu]'); await p.waitForTimeout(200);
 await p.click('.mnew[data-act=restart]'); await p.waitForTimeout(200);
 ok(await p.isVisible('text=will be lost for good'), 'the Menu tab’s New colony asks first');

@@ -1246,6 +1246,8 @@ export function staffByNeed(w: World): { woodcutter: number; rawFood: number; wh
 export function autoBuild(w: World, options: { construction?: boolean } = {}) {
   rememberEconomy(w);
   autoAbandon(w);
+  // the caravan is in: send someone over (the trade card then comes when they get there)
+  if (BOT.trade && w.caravan && !w.caravan.visited && w.caravan.leaves - w.hour > 3) apply(w, { type: 'visitCaravan' });
   if (BOT.recipes && !(w.foreman && FOREMAN_SCOPE.recipes)) manageRecipes(w);
   const kind = charterKind(w);
   // the Hall's timber stage: planks are saved until it has its 30, then the rest of the colony may spend them

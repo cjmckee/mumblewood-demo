@@ -30,7 +30,8 @@ for (let h = 0; h < 24 * 12 && !seen; h++) { clear(); if (w.caravan) seen = true
 const s = seasonOf(w);
 check(seen && START.trade.visits.includes(s.dayOf) && s.season !== 'winter', `a caravan arrives on day ${s.dayOf} of ${s.season}`);
 check(Math.round(hourOfDay(w)) === START.trade.arrive, `at ${START.trade.arrive}:00`);
-check(w.errands.some(e => e.def === 'caravan'), 'someone has to walk over to trade');
+check(!w.errands.some(e => e.def === 'caravan') && !w.decisions.some(d => d.kind === 'trade'), 'the caravan is a notice: nobody is sent and no card comes until the player says so');
+check(apply(w, { type: 'visitCaravan' }) === null && w.errands.some(e => e.def === 'caravan' && e.assignee != null), 'sending someone hands the trip to the best person at once');
 const tr = TRADER_BY_ID[w.caravan!.trader], kinds = Object.keys(w.caravan!.stock);
 check(w.caravan!.trader === due, `the trader who was announced came (${tr.name})`);
 check(kinds.length >= START.trade.kinds[0] && kinds.length <= START.trade.kinds[1] && (!tr.sells.length || kinds.every(r => tr.sells.includes(r as never))), `they carry ${kinds.length} of their goods: ${kinds.join(', ')}`);

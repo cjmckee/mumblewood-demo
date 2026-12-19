@@ -32,8 +32,9 @@ npx tsx tools/explain.ts 1000 1 20   # why the bot does what it does: each choic
 npx tsx tools/explain.ts 1000 1 20 decision   # only the choices (also: staff, build)
 STRAIN_K=0.05 RECRUIT_EXTRA=2 npx tsx tools/pacing.ts 50   # pacing takes experiment knobs: STRAIN_K, DRAFT_EVERY, RECRUIT_CAP, RECRUIT_EXTRA, LABORERS_PER, COMFORTS, COMFORTS_FIRST
 npx tsx tools/trace.ts 1000 40   # day-by-day trace of one run (LOG=1 adds the log)
-npx tsx tools/personas.ts 30 60   # the bot held back like people are (cadence, staffing, knowledge, off-picks): win, loss, stall, pace, real minutes per persona
-KNOBS='{"recruitEvery":2,"tally":0.6,"finale":"good"}' npx tsx tools/personas.ts 20 60 expert,casual-foreman   # pacing what-ifs
+npx tsx tools/personas.ts 30 45   # the bot held back like people are (cadence, staffing, knowledge, off-picks): win, loss, recalled, stall, pace, cards, real minutes per persona
+KNOBS='{"start":{"patience":{"drain":5}}}' npx tsx tools/personas.ts 20 45 engaged-foreman   # what-ifs: any scenario setting (start), recruitEvery, tally, finale 'quality', abandon
+npx tsx tools/patience-check.ts  # the Crown's patience (drain, refills, costs, recall) and abandoning a charter (swap offer, no free draft)
 npx tsx tools/playlog.ts metrics logs.json   # a player's play log (__game.downloadPlaylogs() in the browser): replay it and place it among the personas
 npx tsx tools/finale-check.ts   # forced checks: the small start, research, charter timing, strain, the Crown's Hall and the Long Table
 npx tsx tools/foreman-check.ts  # the foreman: on by default in new runs, staffs and sets recipes, leaves hand-set work alone
@@ -106,6 +107,11 @@ measuring sticks. `npm run test:ui:playlog` checks the browser play log end to e
 
 New runs start with [the foreman](docs/foreman.md) on: the game staffs for the charter and sets what workshops make,
 and anything the player sets by hand stays theirs until they hand it back. `npx tsx tools/foreman-check.ts` checks it.
+
+Runs are short and can be lost. The Crown's patience drains each day and refills as a charter's work gets done; at
+zero the colony is recalled. A stuck charter can be abandoned, for a cost, from the patience card. Errands go to
+the best person automatically and most minor events no longer show a card. A win takes about 32–38 game days
+(15–17 minutes at the fastest speed). The numbers are in §8 of the plan.
 
 ## Checks and merge checkpoint
 

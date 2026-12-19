@@ -1005,14 +1005,15 @@ function charterDecision(w: World, tier: 1 | 2 | 3, swap = false): Decision {
 /** the Crown's patience a game day costs now: START.patience.drain, rising by its ramp as the run goes on (if it has one) */
 export function patiencePerDay(w: World) {
   const p = START.patience;
-  return p.drain * (p.ramp > 0 ? 1 + Math.max(0, w.hour / 24 - 1) / p.ramp : 1);
+  return p.drain * (p.ramp > 0 ? 1 + Math.max(0, w.hour / 24 - 1) / p.ramp : 1) * (p.byTier?.[Math.min(3, Math.max(1, w.charterTier)) - 1] ?? 1);
 }
 /** days until the Crown's patience runs out at the coming days' rate, with nothing refilling it (null with no clock) */
 export function patienceDaysLeft(w: World): number | null {
   if (w.patience == null) return null;
   let left = w.patience, h = 0;
   const p = START.patience;
-  for (; left > 0 && h < 24 * 99; h++) left -= p.drain * (p.ramp > 0 ? 1 + Math.max(0, (w.hour + h) / 24 - 1) / p.ramp : 1) / 24;
+  const tier = p.byTier?.[Math.min(3, Math.max(1, w.charterTier)) - 1] ?? 1;
+  for (; left > 0 && h < 24 * 99; h++) left -= p.drain * tier * (p.ramp > 0 ? 1 + Math.max(0, (w.hour + h) / 24 - 1) / p.ramp : 1) / 24;
   return h / 24;
 }
 function spendPatience(w: World, n: number) { if (w.patience != null && n > 0) w.patience = Math.max(0, w.patience - n); }
@@ -1596,7 +1597,11 @@ function spawnErrand(w: World, def: JobEventDef): boolean {
   }
   const e: Errand = { id: w.nextErrandId++, def: def.id, title: def.title, text, hours: def.hours, done: 0, deadline: w.hour + def.deadline, skill: def.skill, x, y, assignee: null, pair };
   w.errands.push(e);
-  w.decisions.push({ kind: 'errand', errandId: e.id });
+  if (START.errands === 'ask') { w.decisions.push({ kind: 'errand', errandId: e.id }); return true; }
+  // the best person for it goes at once: the most skilled if it takes a skill, else someone without a trade to leave
+  const pool = alive(w).filter(c => !bedridden(c) && !c.illness && c.errand == null && !c.settling);
+  const best = pool.sort((a, b) => (e.skill ? b.skills[e.skill] - a.skills[e.skill] : 0) + (Number(tradeOf(w, a) != null) - Number(tradeOf(w, b) != null)) * 2)[0];
+  if (best) { dropTask(w, best); e.assignee = best.id; best.errand = e.id; best.goalKey = ''; addLog(w, `${first(best)} goes to see to it: ${e.title}.`); }
   return true;
 }
 
@@ -3427,8 +3432,10 @@ function triggerEvent(w: World) {
   let tier: Tier = 'minor';
   if (quiet && !struggling(w) && pool('major').length && nextRand(w) < sc.majorChance) tier = 'major';
   else if (pool('moderate').length && nextRand(w) < sc.moderateChance) tier = 'moderate';
+  // minor choice cards are flavour: only some minor slots may be one (START.story.minorChoices)
+  const choicesOk = tier !== 'minor' || nextRand(w) < (sc.minorChoices ?? 1);
   // try the tier's events in a random order: a job that can't happen (a feud with no rivals) gives way to the next
-  for (const p of shuffle(w, pool(tier))) {
+  for (const p of shuffle(w, pool(tier).filter(p => choicesOk || p.kind !== 'choice'))) {
     if (p.kind === 'job' && !spawnErrand(w, p.def)) continue;
     if (p.kind === 'choice') w.decisions.push({ kind: 'event', eventId: p.def.id });
     if (p.kind === 'outbreak') outbreak(w);
@@ -3786,7 +3793,9 @@ function caravanHour(w: World) {
   w.caravan = { trader, arrived: w.hour, leaves: w.hour + t.stays, x: spot.x, y: spot.y, ...caravanWares(w, trader), sold: {}, visited: false };
   const name = TRADER_BY_ID[trader].name;
   addLog(w, `${name.charAt(0).toUpperCase() + name.slice(1)} rattles up to the hearth${s.season === 'autumn' ? ' for the harvest fair, paying well' : ''}. The caravan leaves at dusk. Send someone to trade.`, 'good');
-  caravanErrand(w);
+  // with errands handed out at once, the caravan is a notice to take up or ignore (its chip sends someone); asked
+  // errands keep the old card
+  if (START.errands === 'ask') caravanErrand(w);
 }
 /** someone has to walk to the cart: an errand at its side */
 function caravanErrand(w: World) {

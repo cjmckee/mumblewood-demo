@@ -140,6 +140,7 @@ export function charterPreview(w: World, id: string): CharterPreview {
     const stipend = (START.trade.stipend[def.tier - 1] ?? 0) * (hasPerk(w, 'crownsFavour') ? 2 : 1);
     if (stipend) rewards.push(`${stipend} gold`);
     rewards.push(`strain −${Math.round(START.relief.charter * 100)}%`, 'a cornerstone');
+    if (START.patience.on) rewards.push(START.patience.charter >= 100 ? 'the Crown\u2019s patience back to full' : `+${START.patience.charter} patience`);
   }
   return { id, conditions, rewards };
 }

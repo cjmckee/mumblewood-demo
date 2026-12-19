@@ -13,6 +13,9 @@ Every 3 game hours, and also in the hour after any of these, the foreman:
 - sets what workshops make (`manageRecipes`): recipes, their order and production limits, aimed at the charter and the
   finale's chosen routes.
 
+It never picks or abandons a charter, builds or researches: those stay the player's decisions. Abandoning a stuck
+charter (from the Crown's patience card) is the player's call.
+
 Things that make it look again in the next hour:
 
 - a building finishing;

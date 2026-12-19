@@ -51,13 +51,17 @@ export interface Start {
    * charter opens room ('charter'), or on the season's cadence only while the colony's mood is 50 or more ('mood') */
   recruitMode: 'season' | 'charter' | 'mood';
   /**
-   * the Crown's patience: a loss clock. It drains each day (drain × (1 + days / ramp), or flat with ramp 0).
+   * the Crown's patience: a loss clock. It drains each day (drain × (1 + days / ramp), or flat with ramp 0), times
+   * byTier for the charter rank the colony is on (the finale is a bigger job, and the Crown knows it).
    * Each third of a charter's work refills some (third), finishing it more (charter: 100 fills it, so every charter gets
    * a fresh window); a death, someone leaving or
    * abandoning a charter costs some. At 0 the Crown recalls the expedition. A colony making progress keeps going; a
    * stalled one ends instead of sitting still (docs/pacing-difficulty-plan.md §5.2).
    */
-  patience: { on: boolean; start: number; drain: number; ramp: number; third: number; charter: number; death: number; left: number; abandon: number };
+  patience: { on: boolean; start: number; drain: number; ramp: number; byTier: number[]; third: number; charter: number; death: number; left: number; abandon: number };
+  /** an errand (an event's job) goes to the best person for it at once, with a note in the log ('auto'), or asks the
+   *  player who to send with a card ('ask'); either way its chip stays up so it can be handed to someone else */
+  errands: 'auto' | 'ask';
   /** the colony collapses at this many lost, or with this many or fewer left */
   collapse: { lost: number; minAlive: number };
   /**
@@ -102,9 +106,11 @@ export interface Start {
   /**
    * the storyteller: threat builds up each day (base, plus more as the run goes on and the colony grows), at half rate
    * while the colony is struggling; moderate and major events spend it, and a major one buys a quiet spell. No major
-   * event before majorFrom (a grace period to settle in), and no event again within repeatDays of the last time
+   * event before majorFrom (a grace period to settle in), and no event again within repeatDays of the last time.
+   * minorChoices: the share of minor events that may be a choice card (the flavour ones, whose answer rarely matters);
+   * the rest of the time a minor slot goes to a job, or passes quietly
    */
-  story: { base: number; perDay: number; perPop: number; majorGap: number; majorChance: number; moderateChance: number; majorFrom: number; repeatDays: number };
+  story: { base: number; perDay: number; perPop: number; majorGap: number; majorChance: number; moderateChance: number; majorFrom: number; repeatDays: number; minorChoices: number };
   intro: string[];
 }
 
@@ -190,7 +196,8 @@ export const START: Start = {
   cornerstoneWhen: 'both',
   recruitMode: 'season',
   // tuned with tools/personas.ts (docs/pacing-difficulty-plan.md §8): a stalled charter ends the run in about 16 days
-  patience: { on: true, start: 100, drain: 6, ramp: 0, third: 20, charter: 100, death: 10, left: 6, abandon: 15 },
+  patience: { on: true, start: 100, drain: 6, ramp: 0, byTier: [1.2, 1, 0.8], third: 20, charter: 100, death: 10, left: 6, abandon: 15 },
+  errands: 'auto',
   collapse: { lost: 6, minAlive: 0 },
   strain: { rate: 0.07, rampDays: 40 },
   breaks: { strain: 0.5, leftStrain: 2 },
@@ -231,7 +238,7 @@ export const START: Start = {
     stricterFromYear: 0,
     springFresh: false,
   },
-  story: { base: 3, perDay: 0.15, perPop: 0.4, majorGap: 6, majorChance: 0.6, moderateChance: 0.55, majorFrom: 12, repeatDays: 10 },
+  story: { base: 3, perDay: 0.15, perPop: 0.4, majorGap: 6, majorChance: 0.6, moderateChance: 0.55, majorFrom: 8, repeatDays: 10, minorChoices: 0.35 },
   trade: {
     gold: 10, sell: 0.7, fair: 0.6, pedlar: 0.4, sellCap: 20,
     rent: { leanto: 1, cottage: 3 },

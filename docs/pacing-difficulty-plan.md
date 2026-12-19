@@ -3,6 +3,22 @@
 December 2026. Measured on `main` at 3b65e16 with the new persona harness (`tools/personas.ts`). 30 seeds per persona
 unless noted, runs stopped at day 60. With 30 runs, a win rate of 77% is good to about ±8 points.
 
+## Update: phases 2–4 built (December 19)
+
+The clock, abandoning, a shorter run and fewer cards are in the game. §8 has the details and the numbers. In brief:
+
+- **Every run now ends.** The Crown's patience recalls a colony that stops making progress. At day 60, 0% of runs
+  are still going for every persona (before: 23% of expert runs, 57–100% of human-like ones). Idle colonies are
+  recalled around day 17.
+- **Runs are shorter.** Wins land around day 32–38 instead of 47–54: about 15–17 real minutes at the fastest speed,
+  45–50 at 1x. Charter 1 comes around day 7, charter 2 around day 19–23.
+- **Fewer cards.** About 31 a run instead of 68: errands go to the best person automatically, the caravan is a notice,
+  and two thirds of the minor flavour events no longer show a card.
+- **Decisions matter more.** With a clock, a bad charter pick costs the run: random charter picks cut the expert from
+  50% to 25%, random blueprints to 15%.
+- **Win rates are below the §5.5 bands.** Expert with the foreman 77%, engaged 30%, casual 13%, novice 23% (day 45).
+  What's left is how fast colonies make progress, not the clock: §8 explains why and what comes next.
+
 ## The short version
 
 - **The bot isn't a model of a player, it's a ceiling.** It looks at the colony every game hour, rewrites everyone's
@@ -129,10 +145,11 @@ Pacing what-ifs (20 seeds; win % moves about ±11 points by chance at this size)
 
 The expert's win falls to day 32 (45 minutes at 1x) only once the finale is lighter. With the foreman, smaller charter
 goals bring charter 2 forward by 6–12 days. Even with the lighter finale on top, the win moves only from day 52–54
-to day 45–46. The good-fare finale doesn't
-shorten foreman runs and seems to cost wins. One possible cause: the foreman and the non-expert build choices follow
-the shipped finale's routes, not the lighter one's. Charter 2 to the win still takes about 16 days whatever the knobs,
-so phase 4 needs a finale built for the foreman, not just a lighter tier.
+to day 45–46.
+
+Correction: the good-fare rows are wrong. That knob changed the finale's stage costs but not the feast's own list of
+meals (`FEAST_MEALS`), so the Long Table asked for goods its feast then refused. The finale that shipped in phase 4
+changes both (§8).
 
 Side note: the opening card says "It's late summer. Winter comes in about two weeks", but the scenario starts on
 spring day 1 (the README says summer 1). With 10-day seasons, a run shorter than 30 days from a spring start never sees
@@ -145,8 +162,10 @@ winter at all.
 The target is a settlement of **20–25 real minutes for a win** at the speed people actually choose. We'll know which
 speed that is from play logs (§5.5). A loss should come at around 12–18 minutes, never later than the win would have.
 
-At 2x that's about 20 game days. Milestones for the engaged persona would be charter 1 by day 5, charter 2 by day 12
-and the finale by day 20, with the expert about 25% faster.
+Measured, a game day costs about 1.4 real minutes at 1x, 0.75 at 2x and 0.52 at 3x, cards included. (An earlier draft
+said 20 game days at 2x; that was an arithmetic slip.) So 20–25 minutes at 2x is about **27–32 game days**.
+Milestones for the engaged persona would be charter 1 by day 6, charter 2 by day 16 and the finale by day 28, with
+the expert about 15% faster.
 
 To get there:
 
@@ -248,11 +267,11 @@ Each phase has an exit gate measured with the personas.
 
 | Phase | Work | Exit gate |
 | --- | --- | --- |
-| 0. Done (this pass) | Persona harness, decision-value arms, pacing knobs, play log recorder and exact replay | Replay matches bot runs exactly; metrics identify the persona that wrote a log |
-| 1. Calibrate | 5–10 playtests with play logs; fit the persona settings; learn the real speed and seconds per day | Each tester mapped to a persona; target run length restated in game days |
-| 2. Clock and stalls | Crown's patience as a scenario knob; satisfiable charters only; abandon a charter | Stalled = 0% for every persona; idle loses by about day 10 |
-| 3. Complexity | Foreman by default (done); drafts show routes; errands automatic; fewer, sharper events; default limits | Engaged within 15 points of expert-4h; cards per run ≤ 40 |
-| 4. Compress | Lighter finale, smaller goals, recruit cadence, founding season | Engaged wins in about 20 game days; bands of §5.5 met |
+| 0. Done | Persona harness, decision-value arms, pacing knobs, play log recorder and exact replay | Replay matches bot runs exactly; metrics identify the persona that wrote a log |
+| 1. Calibrate (needs people) | 5–10 playtests with play logs; fit the persona settings; learn the real speed and seconds per day | Each tester mapped to a persona; target run length restated in game days |
+| 2. Clock and stalls (done) | Crown's patience; abandon a charter; the one near-impossible charter made satisfiable | **Met:** 0% stalled at day 60 for every persona. Idle is recalled at day 17, not 10 (§8) |
+| 3. Complexity (mostly done) | Foreman by default; errands automatic; caravan a notice; fewer minor event cards. Still to do: drafts show routes, default limits | **Cards met** (31 a run). Engaged vs expert-4h not yet measured |
+| 4. Compress (done, bands not met) | Lighter finale, smaller goals, recruits every 2 days, lower mood asks | Engaged wins at day 34–37 (target 27–32). **Bands of §5.5 not met** (§8) |
 | 5. Meta | Region map, roster and veterans, unlock-gated pool, cycle, difficulty ladder; rivals optional | First-settlement pool ≤ 15 draftables; a cycle is 5–8 settlements |
 
 ## 7. Reproduce
@@ -260,7 +279,9 @@ Each phase has an exit gate measured with the personas.
 ```sh
 npx tsx tools/personas.ts 30 60                     # every persona, 30 seeds, to day 60 (about 12 minutes on 4 cores)
 npx tsx tools/personas.ts 30 60 expert,casual-foreman
-KNOBS='{"recruitEvery":2,"tally":0.6,"finale":"good"}' npx tsx tools/personas.ts 20 60 expert,casual-foreman
+KNOBS='{"start":{"patience":{"drain":5}}}' npx tsx tools/personas.ts 20 45 engaged-foreman   # any scenario setting
+KNOBS='{"start":{"patience":{"on":false}}}' npx tsx tools/personas.ts 20 45 engaged-foreman   # natural pace, no clock
+KNOBS='{"finale":"quality","abandon":8}' npx tsx tools/personas.ts 20 45 expert-foreman  # the old finale; bots abandon after 8 idle days
 npx tsx tools/playlog.ts botlog expert 1000 dist/bot.json   # a log written by a persona
 npx tsx tools/playlog.ts replay dist/bot.json               # replays it with no bot: must end the same
 npx tsx tools/playlog.ts metrics dist/bot.json              # cadence, staffing, micro, choices vs the bot, nearest persona
@@ -269,6 +290,110 @@ npx tsx tools/playlog.ts metrics dist/bot.json              # cadence, staffing,
 In the browser, `__game.downloadPlaylogs()` saves the logs kept in that browser: the last 8 finished runs and the
 current one. Raw persona results are written to `dist/personas/`.
 
+## 8. Phases 2–4: what was built and what it measured
+
+### What changed in the game
+
+- **The Crown's patience** (`START.patience`). It starts at 100 and drains 6 a day, ×1.2 on charter 1 and ×0.8 on the
+  finale. Each third of a charter's *work* gives back 20; head count and mood don't count as work. Finishing a charter
+  fills it back up. A death costs 10, someone leaving 6, abandoning a charter 15. At 0 the Crown recalls the colony.
+  It shows in the status heading ("Crown's patience 72 (11d)"), with a card that explains it. The end screen says
+  "recalled".
+- **Abandoning a charter.** From the patience card, two taps. The Crown sends another charter of the same rank, never
+  the abandoned one. The swapped charter keeps the draft thirds already paid and brings no free draft, so it can't be
+  used to farm blueprints.
+- **A shorter run.**
+  - Charter goals are roughly halved.
+  - Tier-2 charters ask for 5 settlers and the finale for 6.
+  - Recruits arrive every 2 days.
+  - Mood asks 45 on tier 1 and 48 on tier 2; the Hall works from mood 45.
+  - The two variety charters ask for 2 kinds, not 3.
+  - First planks asks for 15, so the foreman's starting woodcutter can't finish it alone.
+  - Both finales take a good meal and a quality drink per settler: one deep chain, not two. The Hall needs 20
+    materials and has three stages; the Long Table needs 20 materials.
+  - The intro now matches the spring start.
+- **Fewer cards.**
+  - Errands go to the best person at once (`START.errands: 'auto'`), with a log line. Their chip stays up for
+    reassigning.
+  - The caravan is a notice: its chip sends someone, or it can be ignored.
+  - Only 35% of minor event slots can be a flavour choice card (`START.story.minorChoices`).
+  - Major events can come from day 8 rather than 12.
+
+### Why stalls weren't "unbuildable charters"
+
+Traced stalls (`stuck` in the persona results) showed no run waiting on a building it couldn't get. Stalls were slow,
+not impossible:
+
+- the finale's quality-meal chain;
+- mood hovering just under a charter's ask;
+- tier-2 chains that took 10+ days to start producing.
+
+The exception was "Something for everyone", whose three kinds of drink meant three separate chains; it now asks for
+two. So the fix is the clock, plus lighter asks, rather than filtering the offers.
+
+### Results (30 seeds, day 45; the foreman on unless noted)
+
+| Persona | Win | Lost | Recalled | Still going | Charter 1 | Charter 2 | Win day | Loss day | Min at 1x / fastest | Cards |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | --- | ---: |
+| expert, no foreman | 50% | 30% | 27% | 20% | 7.7 | 21.5 | 30.3 | 20.0 | 40 / 14 | 30 |
+| expert | 77% | 23% | 23% | 0% | 7.3 | 18.9 | 31.8 | 21.3 | 43 / 15 | 32 |
+| hands-off | 47% | 43% | 40% | 10% | 6.5 | 22.2 | 31.6 | 27.7 | 43 / 15 | 30 |
+| engaged | 30% | 53% | 50% | 17% | 7.4 | 22.8 | 33.8 | 26.3 | 46 / 15 | 32 |
+| casual | 13% | 70% | 70% | 17% | 7.4 | 22.1 | 37.8 | 26.8 | 51 / 17 | 32 |
+| novice | 23% | 57% | 57% | 20% | 8.5 | 22.0 | 38.8 | 25.3 | 52 / 17 | 33 |
+| idle | 0% | 100% | 100% | 0% | 3.3 | – | – | 17.3 | – | 8 |
+
+By day 60 the engaged, casual and novice runs still going have all ended. Their wins are 43%, 23% and 40%, with 0%
+still going. Novice ahead of casual is within the noise of 30 seeds (about ±9 points).
+
+Before this pass (day 60, no clock): expert 87%, engaged 53%, casual 47%, novice 23%, won around day 52–54, with
+43–73% of non-expert runs stalled.
+
+Decision value under the clock (expert without the foreman, 20 seeds; its baseline is 50%):
+
+| Random choices for | Win |
+| --- | ---: |
+| charters | 25% |
+| blueprints | 15% |
+| cornerstones | 40% |
+| events | 45% |
+| recruits | 60% |
+| research | 65% |
+
+Charter and blueprint picks matter more than before, because a slow pick now costs the run. Event answers still don't
+matter, which supports cutting them further.
+
+### Why the bands aren't met, and what would move them
+
+- **The clock can only cut runs short.** With the clock off (30 seeds, day 45), the expert wins 80%, engaged players
+  33% and casual players 23%. The clock costs them 3, 3 and 10 points, so no setting gets engaged players to 60–70%. Sweeps of drain 4.5–8, ramps and refill sizes moved engaged between 5% and 20% at day
+  45. Only progress speed moves it further.
+- **Progress comes in bursts.** A tier-2 charter spends about 10 days building its chain with no measurable progress,
+  then finishes fast. A clock that's patient with that has to wait about 15 days before ending a stuck run. That's why
+  idle colonies last until day 17, not 10.
+- **The bot's build brain is tuned for the old run.**
+  - A traced expert run sat hungry (3 food on day 25) and built its kitchen late.
+  - Bot abandoning (`BOT.abandonAfter`) hurt every persona, so bots never abandon by default. Its first version also
+    dropped charters just as their missing building finished.
+  - Faster work (`skills.base`), faster blocked drafts and lower mood asks each changed little.
+  - The persona's build and food planning, not the economy's speed, sets the pace.
+- **What would move them:**
+  1. **Drafts that show routes** (§5.3 item 2), so non-expert players build what the charter needs. The engaged
+     persona has no route knowledge (`plan: false`). A person looking at the charter's route tiles probably does
+     better than that persona, which only calibration (phase 1) can tell.
+  2. **Re-tune the bot's food and build order for a 30-day run**, so the expert sets a true ceiling again (target
+     90%+).
+  3. **Then re-tune the clock** against calibrated personas.
+
+### Left as decisions for you
+
+- **Strain and patience are two meters.** The plan suggested folding strain into patience. That changes mood across
+  the whole game, so it's left for a decision.
+- **Season of founding.** A later start puts winter mid-run, where it crashed mood in traced finales. It's left at
+  spring as the base. A later start is a natural higher difficulty.
+- **The finale's fare.** Good meals and quality drinks are the base. `KNOBS='{"finale":"quality"}'` measures the old
+  quality-meal finale as a harder level.
+
 ## Caveats
 
 - The personas aren't calibrated yet; their settings are guesses until play logs come in. Their *ordering* and the size
@@ -276,5 +401,7 @@ current one. Raw persona results are written to `dist/personas/`.
 - "Soft" staffing is a crude stand-in: the bot's plan written as a priority grid. The foreman is the bot's own
   staffing and recipe code running in the game; a purpose-built one could do better or worse.
 - Pacing what-ifs ran on 20 seeds and changed several things at once; treat them as direction, not as tuned values.
+- The clock was tuned against uncalibrated personas whose build brain was tuned for the old run (§8). Treat its
+  numbers as a first setting, to retune after calibration.
 - `metrics` overestimates the check-in interval and off-pick rate of players who often have nothing to do when they
   look in. It's good enough for picking the nearest persona, not for exact settings.

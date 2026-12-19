@@ -1382,7 +1382,7 @@ export class UI {
           if (!this.celebrationStarted.has(d)) this.celebrationStarted.set(d, performance.now());
           html = charterCompletionCard(w, d); break;
         case 'charter': html = this.cards(d.tier === 1 ? 'Your first charter' : d.tier === 3 ? 'The final charter' : `Charter ${d.tier} of 3`,
-          d.tier === 3 ? 'Finish one to win.' : `Reward: ${charterPreview(w, d.options[0]).rewards[0]} · strain −${Math.round(START.relief.charter * 100)}% · a cornerstone`,
+          d.tier === 3 ? 'Finish one to win.' : `Reward: ${charterPreview(w, d.options[0]).rewards[0]} · strain −${Math.round(START.relief.charter * 100)}% · a cornerstone${w.patience != null ? (START.patience.charter >= 100 ? ' · patience back to full' : ` · +${START.patience.charter} patience`) : ''}`,
           d.options.map(id => this.charterOption(w, id))); break;
         case 'research': {
           const open = basicsDone(w) >= BRANCHES_AFTER;
