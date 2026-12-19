@@ -43,6 +43,8 @@ export interface Persona {
   native?: boolean;
   /** days without any progress on a charter before giving it up for another (0 or missing: never) */
   abandonAfter?: number;
+  /** per kind of choice ('charter', 'blueprint', 'perk'...), the share made carelessly, at random (BOT.blur) */
+  blur?: Record<string, number>;
 }
 
 export const PERSONAS: Persona[] = [
@@ -82,13 +84,16 @@ export interface RunResult {
   /** where a run that didn't end stood: the open charter, how far along, its parts, and the buildings owned */
   /** a loss: to the Crown's patience or to too many gone */
   lostTo?: string; cards: number;
+  p15: number; p30: number;
   stuck?: { charter: string | null; tier: number; days: number; ratio: number; parts: string[]; built: string[] };
 }
 
 /** one run of a persona; onHour (for tracing tools) sees the world after each game hour */
-export function play(p: Persona, seed: number, maxDays: number, onHour?: (w: World) => void): RunResult {
-  Object.assign(BOT, { staff: true, foodRules: true, storage: true, recipes: true, winPlan: true, finaleRoutes: true, effortPick: true, randomize: p.randomize ?? [], abandonAfter: KNOBS.abandon ?? p.abandonAfter ?? 0 });
+export function play(p0: Persona, seed: number, maxDays: number, onHour?: (w: World) => void): RunResult {
+  const p: Persona = { ...p0, ...KNOBS.p };
+  Object.assign(BOT, { blur: p.blur ?? {}, staff: true, foodRules: true, storage: true, recipes: true, winPlan: true, finaleRoutes: true, effortPick: true, randomize: p.randomize ?? [], abandonAfter: KNOBS.abandon ?? p.abandonAfter ?? 0 });
   if (!p.plan) Object.assign(BOT, { winPlan: false, finaleRoutes: false, effortPick: false });
+  if (KNOBS.bot) Object.assign(BOT, KNOBS.bot);
   COMMANDS.n = 0; COMMANDS.byType = {};
   const w: World = createWorld(seed);
   if (p.foreman) apply(w, { type: 'foreman', on: true });
@@ -97,9 +102,13 @@ export function play(p: Persona, seed: number, maxDays: number, onHour?: (w: Wor
   const decisions: Record<string, number> = {};
   const charterDays: number[] = [];
   let firstLossDay: number | null = null, minMood = 100, awake = 0, night = 0;
+  // progress score: charters finished plus the open charter's share done, at day 15 and day 30 (kept as it stood if the
+  // run ended first: a win scores 3)
+  const score = () => (w.status === 'won' ? 3 : w.chartersDone.length + (charterProgress(w)?.ratio ?? 0));
+  const progressAt: Record<number, number> = {};
   const decide = () => {
     for (const d of w.decisions) decisions[d.kind] = (decisions[d.kind] ?? 0) + 1;
-    autoDecide(w, p.noise > 0 && rand() < p.noise ? 'random' : 'greedy', rand);
+    autoDecide(w, (KNOBS.noise ?? p.noise) > 0 && rand() < (KNOBS.noise ?? p.noise) ? 'random' : 'greedy', rand);
   };
   if (!p.native) Object.assign(BOT, { staff: false, foodRules: false, storage: false, recipes: p.micro });
   let h = 0, seen = '';
@@ -120,10 +129,12 @@ export function play(p: Persona, seed: number, maxDays: number, onHour?: (w: Wor
     if (!p.native && p.staffEvery && (Math.round(w.hour) - 9) % p.staffEvery === 0) staff(w, !!p.soft);
     if (p.staffOnChange && (Math.round(w.hour) - 9) % p.every === 0 && changeKey() !== seen) { staff(w, !!p.soft); seen = changeKey(); }
     onHour?.(w);
+    for (const d of [15, 30]) if (progressAt[d] == null && w.hour >= d * 24) progressAt[d] = +score().toFixed(3);
     if (w.chartersDone.length > charterDays.length) charterDays.push(+(w.hour / 24).toFixed(2));
     if (firstLossDay == null && w.stats.deaths + w.stats.departures > 0) firstLossDay = +(w.hour / 24).toFixed(2);
     if (Math.round(w.hour) % 24 === 12 && alive(w).length) minMood = Math.min(minMood, avgMood(w));
   }
+  for (const d of [15, 30]) if (progressAt[d] == null) progressAt[d] = +score().toFixed(3);
   const nCards = Object.entries(decisions).filter(([k]) => k !== 'charter-complete').reduce((a, [, n]) => a + n, 0);
   const awakeHours = awake / TICKS_PER_HOUR, nightHours = night / TICKS_PER_HOUR;
   const realMin = (speed: number) => (awakeHours / speed + nightHours / (speed * NIGHT_SKIP) + nCards * CARD_SECONDS) / 60;
@@ -133,7 +144,7 @@ export function play(p: Persona, seed: number, maxDays: number, onHour?: (w: Wor
     deaths: w.stats.deaths, departures: w.stats.departures, firstLossDay, peakPop: w.stats.peakPop, endPop: alive(w).length,
     minMood: Math.round(minMood), commands: COMMANDS.n, commandsPerDay: +(COMMANDS.n / Math.max(1, days)).toFixed(1), decisions,
     awakeHours: Math.round(awakeHours), nightHours: Math.round(nightHours), min1x: +realMin(SPEED_1X).toFixed(1), minFast: +realMin(SPEED_FAST).toFixed(1),
-    lostTo: w.lostTo, cards: nCards,
+    lostTo: w.lostTo, cards: nCards, p15: progressAt[15], p30: progressAt[30],
     stuck: w.status !== 'playing' ? undefined : {
       charter: w.charter, tier: w.charterTier, days: +(days - (charterDays.at(-1) ?? 0)).toFixed(1), ratio: +(charterProgress(w)?.ratio ?? 0).toFixed(2),
       parts: charterRequirements(w).map(r => `${r.label} ${Math.floor(r.value)}/${r.target}`),
@@ -160,7 +171,7 @@ function staff(w: World, soft: boolean) {
  * offers in every season (and the first offer that day); tally: charter goods counts (meals eaten, drinks drunk,
  * planks made, renown) scaled by this; finale 'quality': the harder finale of before, a quality meal and drink each.
  */
-const KNOBS = JSON.parse(process.env.KNOBS ?? '{}') as { recruitEvery?: number; tally?: number; finale?: 'quality'; scope?: Partial<typeof FOREMAN_SCOPE>; start?: Record<string, unknown>; abandon?: number };
+const KNOBS = JSON.parse(process.env.KNOBS ?? '{}') as { recruitEvery?: number; tally?: number; finale?: 'quality'; scope?: Partial<typeof FOREMAN_SCOPE>; start?: Record<string, unknown>; abandon?: number; bot?: Partial<typeof BOT>; noise?: number; p?: Partial<Persona> };
 // scope: what the game's foreman looks after besides staffing ({"recipes":true,"food":true,"storage":true})
 if (KNOBS.scope) Object.assign(FOREMAN_SCOPE, KNOBS.scope);
 // start: any scenario setting, merged into START ({"patience":{"on":false}}, {"seasons":{"start":{"season":"summer","day":6}}})
@@ -215,7 +226,8 @@ const f = (x: number, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-');
 export function report(results: RunResult[], ids: string[], maxDays: number) {
   console.log(`\nmaxDays=${maxDays}. win/lost/stall: share of runs. c1/c2/win: median day each charter finished (runs that got there). min@1x: median real minutes at 1x for winners (cards at ${CARD_SECONDS} s).`);
   console.log(`recall: share of runs lost to the Crown's patience. lossDay: median day of a loss. cards: decision cards a run.`);
-  console.log(['persona'.padEnd(16), 'win', 'lost', 'recall', 'stall', ' c1', ' c2', 'win', 'lossDay', 'min@1x', 'min@fast', 'deaths', 'left', 'cards', 'cmd/day', 'minMood'].join('\t'));
+  console.log(`p15/p30: progress score on day 15 and 30, averaged: charters finished plus the open one's share done (a win is 3).`);
+  console.log(['persona'.padEnd(16), 'win', 'lost', 'recall', 'stall', ' c1', ' c2', 'win', 'lossDay', 'min@1x', 'min@fast', 'deaths', 'left', 'cards', 'cmd/day', 'minMood', 'p15', 'p30'].join('\t'));
   for (const id of ids) {
     const rs = results.filter(r => r.persona === id); if (!rs.length) continue;
     const share = (s: string) => `${Math.round((rs.filter(r => r.status === s).length / rs.length) * 100)}%`;
@@ -224,7 +236,7 @@ export function report(results: RunResult[], ids: string[], maxDays: number) {
     const recall = `${Math.round((rs.filter(r => r.lostTo === 'patience').length / rs.length) * 100)}%`;
     console.log([id.padEnd(16), share('won'), share('lost'), recall, share('timeout'), f(cday(0)), f(cday(1)), f(cday(2)), f(med(rs.filter(r => r.status === 'lost').map(r => r.day))), f(med(won.map(r => r.min1x)), 0), f(med(won.map(r => r.minFast)), 0),
       f(avg(rs.map(r => r.deaths)), 2), f(avg(rs.map(r => r.departures)), 2), f(avg(rs.map(r => r.cards)), 0),
-      f(avg(rs.map(r => r.commandsPerDay)), 0), f(avg(rs.map(r => r.minMood)), 0)].join('\t'));
+      f(avg(rs.map(r => r.commandsPerDay)), 0), f(avg(rs.map(r => r.minMood)), 0), f(avg(rs.map(r => r.p15)), 2), f(avg(rs.map(r => r.p30)), 2)].join('\t'));
   }
 }
 

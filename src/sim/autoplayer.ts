@@ -6,7 +6,7 @@ import { isFocused, FOREMAN, canAbandon, patiencePerDay, workProgress } from './
 import { World, feastUnservedDrinks, feastUnservedMeals, orderedRecipes, costOf, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS, workshopInputPlan, apply, alive, beds, mealTotal, sites, findSpot, CENTER, avgMood, built, MAP_SIZE, pathAt, terrainAt, T_WATER, bdef, workersAt, blockedReason, opinion, Building, Colonist, hourOfDay, charterProgress, buildingByUid, yieldIn, storageFree, storages, FOODS, GOODS, bedridden, foodTotal, currentRecipe, drinkTotal, siteOk, enabledRecipes, recipesOf, rerollCost, stockOf, usableHere, charterDef, charterHelpers, feastCheck, desks, researchLeft, edibleTotal, doorTile, centerOf, winterStores, storageCap, stored, lastDay, lastDayHours, remainingCost, seasonYield, recipeOn, spotOf, canPlace, coversPath, efficiencyAt, footprint, BUILD_MIN, BUILD_MAX, blockedGrid, storePrio, workHours, tradeOf, workPrio, wantMet, wantSupported } from './world';
 import { seasonOf } from './seasons';
 import { START } from './scenario';
-import { draftLinks } from './charterplan';
+import { draftLinks, finalePlan } from './charterplan';
 
 const BLUEPRINT_PRIORITY = ['sawmill', 'pieoven', 'dock', 'cottage', 'brewery', 'ciderpress', 'tavern', 'kiln', 'claypit', 'carpenter', 'orchard', 'field', 'apiary', 'smokehouse', 'cellar', 'stage', 'bathhouse', 'bakery', 'cookhouse', 'supperhouse', 'mill', 'stillhouse', 'apothecary', 'herbgarden', 'oakhut', 'tailor', 'weaver', 'flaxfield', 'tanner', 'trapper'];
 const DRINK_MAKERS = ['brewery', 'ciderpress'];
@@ -684,40 +684,8 @@ export function winPlan(w: World, charter = w.charter): { need: string[]; meal?:
   const key = `${w.version}:${w.owned.length}:${charter}:${w.charterTier}`;
   const cached = PLAN_CACHE.get(w);
   if (cached?.key === key) return cached.plan;
-  const memo = new Map<string, Set<string>[]>();
   // a building tied to a site (soil, a grove) needs room left on it: a field with its soil all built over is no route
-  const room = (d: typeof BUILDINGS[number]) => !BOT.smallColony || !d.needs || built(w).some(b => b.def === d.id) || !!findSpot(w, d.id, CENTER, CENTER, true);
-  const usable = BUILDINGS.filter(d => siteOk(w, d) && !ROUTE_AVOID.includes(d.id) && room(d));
-  const routes = (good: ResourceId, depth = 6): Set<string>[] => {
-    const k = good + depth; if (memo.has(k)) return memo.get(k)!;
-    memo.set(k, []);
-    let out: Set<string>[] = [];
-    if (depth >= 0) for (const d of usable) for (const rec of d.recipes ?? []) {
-      if (rec.output !== good) continue;
-      let combos: Set<string>[] = [new Set(d.draftable && !w.owned.includes(d.id) ? [d.id] : [])];
-      for (const k2 of Object.keys(rec.inputs) as InputKey[]) {
-        const opts = membersOf(k2).flatMap(m => routes(m, depth - 1));
-        if (!opts.length) { combos = []; break; }
-        combos = combos.flatMap(c => opts.map(o => new Set([...c, ...o])));
-        combos = pruneSets(combos);
-      }
-      out.push(...combos);
-    }
-    out = pruneSets(out); memo.set(k, out); return out;
-  };
-  const goodsOf = (id: string | null | undefined): ResourceId[] => {
-    const def = id ? charterDef(id) : undefined; if (!def || def.tier !== 2) return [];
-    const parts = def.metric.kind === 'all' ? def.metric.parts : [def.metric];
-    return parts.flatMap(p => (p.kind === 'tally' ? p.resources : []));
-  };
-  const t2goods = w.charterTier <= 2 ? goodsOf(charter) : [];
-  const t2 = t2goods.length ? t2goods.flatMap(g => routes(g)) : [new Set<string>()];
-  let best: { need: string[]; meal?: ResourceId; drink?: ResourceId } = { need: [] };
-  let bestN = Infinity;
-  for (const meal of FEAST_MEALS) for (const mr of routes(meal)) for (const drink of FEAST_DRINKS) for (const dr of routes(drink)) for (const tr of t2) {
-    const u = new Set([...mr, ...dr, ...tr]);
-    if (u.size < bestN) { bestN = u.size; best = { need: [...u], meal, drink }; }
-  }
+  let best = finalePlan(w, charter, { avoid: ROUTE_AVOID, room: BOT.smallColony });
   // the finale only goes up with people at mood 55: homes and a tavern (a cosy home, a drink) are part of winning, as a
   // player reading the Hall's gate would plan them
   if (BOT.smallColony) best = { ...best, need: [...best.need, ...['cottage', 'tavern'].filter(id => !w.owned.includes(id) && !best.need.includes(id) && usableHere(w, id))] };
@@ -772,15 +740,6 @@ function autumnDrinkDrafts(w: World, planNeed: string[]): string[] {
   return planNeed.filter(id => drinkish.includes(id));
 }
 const PLAN_CACHE = new WeakMap<World, { key: string; plan: { need: string[]; meal?: ResourceId; drink?: ResourceId } }>();
-/** keep only the smallest sets: drop any set that contains another */
-function pruneSets(xs: Set<string>[]): Set<string>[] {
-  const uniq = new Map<string, Set<string>>();
-  for (const x of xs) uniq.set([...x].sort().join('+'), x);
-  const all = [...uniq.values()].sort((a, b) => a.size - b.size);
-  const out: Set<string>[] = [];
-  for (const x of all) if (!out.some(o => [...o].every(id => x.has(id)))) out.push(x);
-  return out.slice(0, 24);
-}
 
 export function finaleLinks(w: World): string[] {
   const owed = finaleOwed(w), out = new Set<string>();
@@ -875,7 +834,7 @@ export function charterChain(w: World): string[] {
  * Experiment switches for the balance tools. `advisor` makes the bot play from what's on screen (the complaint
  * panel) instead of its own rules; it's off by default because, so far, it plays worse (see the project doc).
  */
-export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, off: [] as string[], skip: [] as string[] };
+export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, off: [] as string[], skip: [] as string[] };
 
 // ---------- Explaining the bot ----------
 /** the open charter's best work progress so far, and the hour it last grew, per world */
@@ -952,7 +911,8 @@ export function autoDecide(w: World, style: 'greedy' | 'random' = 'greedy', rand
     if (d.kind === 'charter-complete') { apply(w, { type: 'resolve', option: 0 }); continue; }
     let option = 0;
     // this kind of choice made at random: the whole control (style 'random'), or one kind at a time (BOT.randomize) to see what it's worth
-    const rnd = style === 'random' || BOT.randomize.includes(d.kind);
+    // or now and then (BOT.blur): how carelessly a player of some skill makes this kind of choice
+    const rnd = style === 'random' || BOT.randomize.includes(d.kind) || ((BOT.blur[d.kind] ?? 0) > 0 && rand() < BOT.blur[d.kind]);
     if (d.kind === 'errand') {
       // send a healthy laborer, or the best-skilled person if the job uses a skill
       const e = w.errands.find(x => x.id === d.errandId);
@@ -1551,7 +1511,7 @@ export function staffPlan(w: World, explain = false): Map<number, number> {
   const waitingOnWood = BOT.smallColony && charterChain(w).some(id => w.owned.includes(id) && !built(w).some(b => b.def === id) && (BUILDING_BY_ID[id].cost.wood ?? 0) + 10 > w.res.wood);
   if (waitingOnWood) { stage = 'wood for the charter\u2019s chain'; want.woodcutter = Math.max(want.woodcutter ?? 0, 2); give('woodcutter', 2); stage = 'essentials'; want.desk = 0; }
   // the charter's next workshop waits on planks, with a plank maker standing: its sawyer comes before the books
-  const waitingOnPlanks = BOT.smallColony && !waitingOnWood && built(w).some(b => FINE_MAKERS.includes(b.def)) && charterChain(w).some(id => w.owned.includes(id) && !built(w).some(b => b.def === id) && (BUILDING_BY_ID[id].cost.fine ?? 0) > stockOf(w, 'fine'));
+  const waitingOnPlanks = !waitingOnWood && chainWaitsOnPlanks(w);
   if (waitingOnPlanks) { stage = 'planks for the charter’s chain'; give('sawmill', 1); stage = 'essentials'; want.desk = 0; }
   if (!chainFirst && !waitingOnPlanks && w.res.wood >= 30) give('desk', 1);
   // cooked meals before books: raw berries make people ill, and a kitchen standing idle while the scholar reads is the
@@ -1730,14 +1690,21 @@ function gateOf(w: World): number | null {
   const site = sites(w).find(b => bdef(b).moodGate);
   return site ? bdef(site).moodGate! : null;
 }
+/** the charter's next workshop is owned but not up for want of planks, with a plank maker standing (BOT.smallColony) */
+function chainWaitsOnPlanks(w: World) {
+  return BOT.smallColony && built(w).some(b => FINE_MAKERS.includes(b.def)) && charterChain(w).some(id => w.owned.includes(id) && !built(w).some(b => b.def === id) && (BUILDING_BY_ID[id].cost.fine ?? 0) > stockOf(w, 'fine'));
+}
 export function autoStaff(w: World) {
   const plan = staffPlan(w, TRACE.on && Math.round(hourOfDay(w)) === 9);
+  // a mill shares the crafters' trade with the plank maker: while the charter's next workshop waits on planks, the
+  // plank maker is filled first (a sawyer's priority outranks the miller's), or the flour has no bakery to go to
+  const plankFirst = BOT.plankFirst && chainWaitsOnPlanks(w);
   const want: Partial<Record<JobKind, number>> = {};
   // as the foreman, whatever the player set by hand stays as they set it (they still count toward the plan)
   const foreman = FOREMAN.running;
   for (const [uid, n] of plan) {
     const b = buildingByUid(w, uid)!, job = bdef(b).job;
-    const p = n > 0 ? 2 : 0;
+    const p = n > 0 ? (plankFirst && job === 'crafting' && !FINE_MAKERS.includes(b.def) ? 1 : 2) : 0;
     if (workPrio(b) !== p && !(foreman && b.handPrio)) apply(w, { type: 'workPriority', building: uid, prio: p });
     if (job && n > 0) want[job] = (want[job] ?? 0) + n;
   }

@@ -1,7 +1,7 @@
 // What a charter would take from where the colony stands: each condition, how close it is, and for goods the shortest
 // chain of buildings still missing (build one you own, study it, or draft it). Read-only; used by the charter offer.
 import { BUILDINGS, BUILDING_BY_ID, CATEGORIES, CharterMetric, MEALS, RESEARCH, RESOURCES, ResourceId, membersOf, InputKey, RENOWN, TIER, isGroup, inputName, renownFor } from './content';
-import { World, alive, avgMood, beds, built, charterDef, hasPerk, siteOk, stockName, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS } from './world';
+import { World, alive, avgMood, beds, built, charterDef, hasPerk, siteOk, stockName, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS, findSpot, CENTER } from './world';
 import { START } from './scenario';
 
 /** how a missing building would be got: placed (already known), studied at the desk, or drafted */
@@ -203,4 +203,72 @@ export function draftLinks(w: World): string[] {
   const def = w.charter ? charterDef(w.charter) : undefined; if (!def) return [];
   const parts = def.metric.kind === 'all' ? def.metric.parts : [def.metric];
   return [...new Set(parts.flatMap(p => metricRoutes(w, p)).flatMap(x => x.route.steps.filter(s => s.how === 'draft').map(s => s.def)))];
+}
+
+/**
+ * Drafts toward the finale (claude/mumblewood-root-families.md): the fewest blueprints still to draft to finish a
+ * tier-2 charter (the one picked, or `charter` when weighing a pick) and then the finale's good meal and quality drink,
+ * on this map. Each good's routes are the sets of drafted buildings that make it; the plan is the cheapest union of a
+ * tier-2 route, a meal route and a drink route, counting what's owned as free. The blueprint card shows it ("Toward the
+ * finale") and the bot drafts toward it, so the charter's buildings are the ones the finale reuses. `room`: a building
+ * tied to a site (soil, a grove) needs room left on it; `avoid`: workshops the balance tools rule out.
+ */
+export function finalePlan(w: World, charter = w.charter, opts: { avoid?: string[]; room?: boolean } = {}): { need: string[]; meal?: ResourceId; drink?: ResourceId } {
+  const avoid = opts.avoid ?? [], room = opts.room ?? true;
+  const key = `${w.version}:${w.owned.length}:${charter}:${w.charterTier}:${room}:${avoid.join()}`;
+  const cached = FINALE_PLAN.get(w);
+  if (cached?.key === key) return cached.plan;
+  const memo = new Map<string, Set<string>[]>();
+  const roomFor = (d: typeof BUILDINGS[number]) => !room || !d.needs || built(w).some(b => b.def === d.id) || !!findSpot(w, d.id, CENTER, CENTER, true);
+  const usable = BUILDINGS.filter(d => siteOk(w, d) && !avoid.includes(d.id) && roomFor(d));
+  const routes = (good: ResourceId, depth = 6): Set<string>[] => {
+    const k = good + depth; if (memo.has(k)) return memo.get(k)!;
+    memo.set(k, []);
+    let out: Set<string>[] = [];
+    if (depth >= 0) for (const d of usable) for (const rec of d.recipes ?? []) {
+      if (rec.output !== good) continue;
+      let combos: Set<string>[] = [new Set(d.draftable && !w.owned.includes(d.id) ? [d.id] : [])];
+      for (const k2 of Object.keys(rec.inputs) as InputKey[]) {
+        const opts2 = membersOf(k2).flatMap(m => routes(m, depth - 1));
+        if (!opts2.length) { combos = []; break; }
+        combos = combos.flatMap(c => opts2.map(o => new Set([...c, ...o])));
+        combos = pruneSets(combos);
+      }
+      out.push(...combos);
+    }
+    out = pruneSets(out); memo.set(k, out); return out;
+  };
+  const goodsOf = (id: string | null | undefined): ResourceId[] => {
+    const def = id ? charterDef(id) : undefined; if (!def || def.tier !== 2) return [];
+    const parts = def.metric.kind === 'all' ? def.metric.parts : [def.metric];
+    return parts.flatMap(p => (p.kind === 'tally' ? p.resources : []));
+  };
+  const t2goods = w.charterTier <= 2 ? goodsOf(charter) : [];
+  const t2 = t2goods.length ? t2goods.flatMap(g => routes(g)) : [new Set<string>()];
+  let best: { need: string[]; meal?: ResourceId; drink?: ResourceId } = { need: [] };
+  let bestN = Infinity;
+  for (const meal of FEAST_MEALS) for (const mr of routes(meal)) for (const drink of FEAST_DRINKS) for (const dr of routes(drink)) for (const tr of t2) {
+    const u = new Set([...mr, ...dr, ...tr]);
+    if (u.size < bestN) { bestN = u.size; best = { need: [...u], meal, drink }; }
+  }
+  FINALE_PLAN.set(w, { key, plan: best });
+  return best;
+}
+const FINALE_PLAN = new WeakMap<World, { key: string; plan: { need: string[]; meal?: ResourceId; drink?: ResourceId } }>();
+/** keep only the smallest sets: drop any set that contains another */
+function pruneSets(xs: Set<string>[]): Set<string>[] {
+  const uniq = new Map<string, Set<string>>();
+  for (const x of xs) uniq.set([...x].sort().join('+'), x);
+  const all = [...uniq.values()].sort((a, b) => a.size - b.size);
+  const out: Set<string>[] = [];
+  for (const x of all) if (!out.some(o => [...o].every(id => x.has(id)))) out.push(x);
+  return out.slice(0, 24);
+}
+
+/** the open charter's goals whose cheapest route waits on drafting this blueprint, as the charter states them */
+export function draftLeadsTo(w: World, id: string): string[] {
+  if (!w.charter || !charterDef(w.charter)) return [];
+  return charterPreview(w, w.charter).conditions
+    .filter(c => !c.met && [...(c.route ? [c.route] : []), ...(c.routes ?? []).map(r => r.route)].some(r => r.steps.some(s => s.def === id && s.how === 'draft')))
+    .map(c => c.text);
 }

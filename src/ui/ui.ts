@@ -10,7 +10,7 @@ import {
   sellPrice, renownOf, pavilionOf, larderOf, FEAST_MEALS, charterCounted, charterRequirements, basicsDone, researchOpen, edibleTotal, storePrio, colonyName, nameFrom, NAME_MAX, wantMet, wantPenalty, wantSupported, wantGap, tradeOf, TRADE_DEFS, workPrio, hasWork,
   comfortsOf, draftSteps, patiencePerDay, patienceDaysLeft, canAbandon,
 } from '../sim/world';
-import { charterPreview, metricRoutes, Route } from '../sim/charterplan';
+import { charterPreview, metricRoutes, Route, draftLeadsTo, finalePlan } from '../sim/charterplan';
 import { START, SEASONS, Season } from '../sim/scenario';
 import { assess, rankForPlayer, Ranked, defsOf } from '../sim/advisor';
 import { economy, Account } from '../sim/economy';
@@ -1399,9 +1399,16 @@ export class UI {
           const recipeLines = (id: string) => [...(BUILDING_BY_ID[id].recipes ?? [])].sort((a, z) => z.stars - a.stars)
             .map(r => `<i class="stars">${'★'.repeat(r.stars)}${'☆'.repeat(3 - r.stars)}</i> ${recipeHtml(r)}${Object.keys(r.inputs).length ? ` · ${esc(reachText(w, r, true))}` : ''}`).join('\n');
           const charter = charterDef(w.charter);
+          // what each blueprint leads to, so the pick is a judgement about routes without knowing every recipe: the
+          // charter goals it opens the way to, and whether it's on the shortest set of drafts to the finale's fare
+          const plan = finalePlan(w);
+          const fare = plan.meal && plan.drink ? `${inputName(plan.meal)} and ${inputName(plan.drink)}` : '';
           const notes = (id: string) => {
             const def = BUILDING_BY_ID[id], out: string[] = [];
-            if (charter && charterHelpers(charter.id).includes(id)) out.push('◆ Helps the charter');
+            const leads = draftLeadsTo(w, id);
+            if (leads.length) out.push(...leads.slice(0, 2).map(t => `◆ The charter needs it: ${t}`));
+            else if (charter && charterHelpers(charter.id).includes(id)) out.push('◆ Helps the charter');
+            if (fare && plan.need.includes(id)) out.push(`★ Toward the finale: ${fare}`);
             if (def.cost.fine && stockOf(w, 'fine') < def.cost.fine && !['sawmill', 'kiln', 'carpenter'].some(m => w.owned.includes(m))) out.push('⚠ Needs materials');
             return out.length ? `\n${out.map(esc).join('\n')}` : '';
           };
