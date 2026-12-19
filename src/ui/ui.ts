@@ -8,7 +8,7 @@ import {
   costOf, researchLeft, researchStillNeeds, desks, feastCheck, mealTotal, drinkTotal,
   strainPerDay, footprint, standingOf, yieldIn, BREAKING, GRUMBLE, breakPoint, breakKindFor, inspired, STANDINGS, NeedKey, winterFuelPerDay,
   sellPrice, renownOf, pavilionOf, larderOf, FEAST_MEALS, charterCounted, charterRequirements, basicsDone, researchOpen, edibleTotal, storePrio, colonyName, nameFrom, NAME_MAX, wantMet, wantPenalty, wantSupported, wantGap, tradeOf, TRADE_DEFS, workPrio, hasWork,
-  comfortsOf, draftSteps,
+  comfortsOf, draftSteps, patiencePerDay, patienceDaysLeft, canAbandon,
 } from '../sim/world';
 import { charterPreview, metricRoutes, Route } from '../sim/charterplan';
 import { START, SEASONS, Season } from '../sim/scenario';
@@ -272,6 +272,8 @@ export class UI {
   private picking: number | null = null; // errand id whose colonist picker is open
   /** the pavilion whose larder release is waiting for a second tap */
   private releaseArm: number | null = null;
+  /** the abandon-charter button has been tapped once and asks again */
+  private abandonArm = false;
   /** a saved run was found on boot: the game waits on the welcome-back card */
   resumeOpen = false;
   resumeSavedAt = '';
@@ -476,7 +478,14 @@ export class UI {
         this.charterCollapsed = !this.charterCollapsed;
         try { localStorage.setItem(CHARTER_DISPLAY_KEY, String(this.charterCollapsed)); } catch { /* Keep the session preference. */ }
         break;
-      case 'help': this.help = arg; break;
+      case 'help': this.help = arg; this.abandonArm = false; break;
+      case 'abandon': {
+        if (!this.abandonArm) { this.abandonArm = true; this.lastModal = ''; break; }
+        this.abandonArm = false;
+        const err = this.send({ type: 'abandonCharter' });
+        if (err) this.toast(err); else { this.help = null; this.toast('Charter abandoned. Pick another.'); }
+        break;
+      }
       case 'guide-start': this.guideSet('on'); this.speed = 0; this.onSpeed(0); break; // the tour runs paused; the player presses play when there's building to do
       case 'guide-skip': this.guideSet('off'); break;
       case 'guide-next': this.guideSee(arg); break;
@@ -806,7 +815,7 @@ export class UI {
       <div class="res">${res}</div>
       <section class="status${this.charterCollapsed ? ' is-collapsed' : ''}" aria-label="Charter and colony status">
         <button type="button" class="status-toggle" data-act="charter-toggle" aria-expanded="${!this.charterCollapsed}" aria-controls="colony-status-details" aria-label="${this.charterCollapsed ? 'Expand' : 'Collapse'} charter details: ${esc(title)}">
-          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : camp ? (campNext ? `${campDone}/${camp.length} · Next: ${esc(campNext.label)}` : 'First charter tomorrow') : 'Colony status'}</span></span>
+          <span class="status-heading"><span class="ch-name">${esc(title)}</span><span class="ch-tier">${prog ? `Charter ${w.chartersDone.length + 1}/3 · ${Math.round(pct * 100)}%` : camp ? (campNext ? `${campDone}/${camp.length} · Next: ${esc(campNext.label)}` : 'First charter tomorrow') : 'Colony status'}${w.patience != null ? (() => { const left = patienceDaysLeft(w) ?? 0; return `<span class="ch-patience${left < 3 ? ' low' : ''}"> · Crown\u2019s patience ${Math.ceil(w.patience)}${left < 30 ? ` (${left < 1 ? '<1' : Math.floor(left)}d)` : ''}</span>`; })() : ''}</span></span>
           <svg class="status-chevron" viewBox="0 0 20 20" aria-hidden="true"><path d="m5 12 5-5 5 5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
         ${prog ? `<div class="meter" role="progressbar" aria-label="Charter progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(pct * 100)}"><i style="width:${(pct * 100).toFixed(1)}%"></i>${steps ? '<b class="tick" style="left:33.3%"></b><b class="tick" style="left:66.7%"></b>' : ''}</div>` : ''}
@@ -816,6 +825,7 @@ export class UI {
           ${this.requirementChips(w)}${feastBtn}` : camp ? this.campList(camp) : w.research && !w.charterOffered ? `<div class="ch-label">First charter on day ${sc.firstCharterDay}</div>` : ''}
         </div>
         <div class="threats">
+          ${w.patience != null ? (() => { const left = patienceDaysLeft(w) ?? 0, low = left < 3; return `<button type="button" class="patience${low ? ' low' : ''}" data-act="help" data-arg="patience" title="The Crown recalls the colony when its patience runs out"><span>Patience</span><b>${Math.ceil(w.patience)}</b><small class="rate">${left >= 30 ? '' : `${left < 1 ? '<1' : Math.floor(left)}d left`}</small></button>`; })() : ''}
           <button type="button" class="strain" data-act="strain-open" title="Strain lowers everyone's mood"><span>Strain</span><b>${strain}</b><small class="rate">▲ ${strainPerDay(w).toFixed(1)}/day</small></button>
           <button type="button" data-act="help" data-arg="loss" class="leavers" title="The colony falls at ${sc.collapse.lost} lost"><span>Lost</span><span class="pips">${pips}</span></button>
           ${prog ? draftLine(steps) : ''}
@@ -887,6 +897,20 @@ export class UI {
       title = `${SEASON_NAMES[sea.season]} · day ${sea.dayOf}/${START.seasons.days}`;
       const next = SEASONS[(SEASONS.indexOf(sea.season) + 1) % 4], left = START.seasons.days - sea.dayOf + 1;
       body = `<p class="lede">${SEASON_NAMES[next]} in ${left} day${left === 1 ? '' : 's'}.</p>${seasonEffects(w, sea.season, 'Now')}${seasonEffects(w, next, 'Next')}`;
+    } else if (this.help === 'patience' && w.patience != null) {
+      const p = START.patience, left = patienceDaysLeft(w) ?? 0, why = canAbandon(w), ch = charterDef(w.charter);
+      title = `Crown\u2019s patience ${Math.ceil(w.patience)}`;
+      body = `<p class="lede">${left < 1 ? 'Under a day' : `About ${Math.floor(left)} day${Math.floor(left) === 1 ? '' : 's'}`} left if nothing gets done. At 0 the Crown recalls the colony.</p>
+        <ul class="thoughts">
+          <li><span>Each day</span><b>−${patiencePerDay(w).toFixed(1)}${p.ramp > 0 ? ', rising' : ''}</b></li>
+          <li><span>Each third of a charter done</span><b>+${p.third}</b></li>
+          <li><span>A charter finished</span><b>${p.charter >= 100 ? 'back to full' : `+${p.charter}`}</b></li>
+          <li><span>A settler dies</span><b>−${p.death}</b></li>
+          <li><span>A settler leaves</span><b>−${p.left}</b></li>
+          <li><span>A charter abandoned</span><b>−${p.abandon}</b></li>
+        </ul>
+        ${ch ? `<p class="hint">Stuck on ${esc(ch.name)}? Give it up and the Crown sends a different charter of the same rank. Progress on this one is lost.</p>
+        <button type="button" class="ghost${this.abandonArm ? ' danger' : ''}" data-act="abandon"${why ? ` disabled title="${esc(why)}"` : ''}>${why ? esc(why) : this.abandonArm ? `Tap again: −${p.abandon} patience` : `Abandon ${esc(ch.name)}`}</button>` : ''}`;
     } else if (this.help === 'loss') {
       title = `${lost(w)}/${START.collapse.lost} settlers lost`;
       body = `<p class="lede">The colony falls at ${START.collapse.lost} lost, or ${START.collapse.minAlive} left.</p><ul class="thoughts">${w.colonists.filter(c => c.left).map(c=>`<li><span>${esc(c.name)}</span><b>${c.died ? 'Died' : 'Left'}</b></li>`).join('') || '<li>No settlers lost.</li>'}</ul>`;
@@ -1572,9 +1596,10 @@ export class UI {
       return finalCelebrationCard(w, this.ledger());
     }
     const s = w.stats;
-    return `<div class="card-wrap end ${won ? 'won' : 'lost'}"><p class="eyebrow">${won ? 'Victory' : `${esc(colonyName(w))} collapsed`}</p>
-      <h2>${won ? `${esc(colonyName(w))} is a town` : 'The kettle remains'}</h2>
-      <p class="lede">${won ? 'All three charters complete.' : alive(w).length <= START.collapse.minAlive ? 'Too few settlers remain.' : 'Too many settlers were lost.'} You lasted ${day(w)} day${day(w) === 1 ? '' : 's'}.</p>
+    const recalled = w.lostTo === 'patience';
+    return `<div class="card-wrap end ${won ? 'won' : 'lost'}"><p class="eyebrow">${won ? 'Victory' : recalled ? `${esc(colonyName(w))} recalled` : `${esc(colonyName(w))} collapsed`}</p>
+      <h2>${won ? `${esc(colonyName(w))} is a town` : recalled ? 'The Crown has run out of patience' : 'The kettle remains'}</h2>
+      <p class="lede">${won ? 'All three charters complete.' : recalled ? `${w.chartersDone.length ? `${w.chartersDone.length} of 3 charters done, but the` : 'The'} Crown wanted results sooner.` : alive(w).length <= START.collapse.minAlive ? 'Too few settlers remain.' : 'Too many settlers were lost.'} You lasted ${day(w)} day${day(w) === 1 ? '' : 's'}.</p>
       ${!won ? `<p class="terms">${[...w.log].reverse().filter(l=>l.tone === 'bad').slice(0,3).map(l=>esc(l.text)).join('<br>')}</p>` : ''}<dl class="stats"><div><dt>Charters</dt><dd>${w.chartersDone.length} / 3</dd></div><div><dt>Peak population</dt><dd>${s.peakPop}</dd></div>
       <div><dt>Couples formed</dt><dd>${s.couples}</dd></div><div><dt>Breakups</dt><dd>${s.breakups}</dd></div>
       <div><dt>Left the colony</dt><dd>${s.departures}</dd></div><div><dt>Died</dt><dd>${s.deaths}</dd></div><div><dt>Meals eaten</dt><dd>${s.mealsEaten}</dd></div>

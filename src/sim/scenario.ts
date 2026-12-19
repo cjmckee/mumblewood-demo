@@ -50,6 +50,14 @@ export interface Start {
   /** when settlers ask to join, below the stage's colony size: on the season's cadence ('season'), every day once a
    * charter opens room ('charter'), or on the season's cadence only while the colony's mood is 50 or more ('mood') */
   recruitMode: 'season' | 'charter' | 'mood';
+  /**
+   * the Crown's patience: a loss clock. It drains each day (drain × (1 + days / ramp), or flat with ramp 0).
+   * Each third of a charter's work refills some (third), finishing it more (charter: 100 fills it, so every charter gets
+   * a fresh window); a death, someone leaving or
+   * abandoning a charter costs some. At 0 the Crown recalls the expedition. A colony making progress keeps going; a
+   * stalled one ends instead of sitting still (docs/pacing-difficulty-plan.md §5.2).
+   */
+  patience: { on: boolean; start: number; drain: number; ramp: number; third: number; charter: number; death: number; left: number; abandon: number };
   /** the colony collapses at this many lost, or with this many or fewer left */
   collapse: { lost: number; minAlive: number };
   /**
@@ -172,8 +180,8 @@ export const START: Start = {
   unlocked: ['stockpile', 'leanto', 'woodcutter', 'forager', 'desk'],
   firstResearch: ['cookery', 'messhall', 'physick'],
   firstCharterDay: 2,
-  firstRecruitDay: 3,
-  popTargets: [4, 6, 8],
+  firstRecruitDay: 2,
+  popTargets: [4, 5, 6],
   wants: { per: 2, met: 6, unmet: [1, 3, 6], on: true },
   draftEvery: 4,
   // earned drafts (Cody, 2026-11-25): one when a charter is picked and one at each third of its progress, nothing on a timer
@@ -181,6 +189,8 @@ export const START: Start = {
   cornerstoneOff: ['openRoad'],
   cornerstoneWhen: 'both',
   recruitMode: 'season',
+  // tuned with tools/personas.ts (docs/pacing-difficulty-plan.md §8): a stalled charter ends the run in about 16 days
+  patience: { on: true, start: 100, drain: 6, ramp: 0, third: 20, charter: 100, death: 10, left: 6, abandon: 15 },
   collapse: { lost: 6, minAlive: 0 },
   strain: { rate: 0.07, rampDays: 40 },
   breaks: { strain: 0.5, leftStrain: 2 },
@@ -215,7 +225,7 @@ export const START: Start = {
     hearth: {},
     homeFuel: { leanto: 0.7, cottage: 0.4 },
     harsh: 1.25,
-    recruitEvery: { spring: 4, summer: 4, autumn: 4, winter: 4 },
+    recruitEvery: { spring: 2, summer: 2, autumn: 2, winter: 2 },
     chill: { cold: 0.04, warm: 0.005 },
     prep: { from: 10, full: 3, share: 0.3, fuel: 0.6 },
     stricterFromYear: 0,
@@ -230,5 +240,5 @@ export const START: Start = {
     kinds: [3, 4], each: [4, 10], blueprintChance: 0.5, blueprint: 45,
     skilledChance: 0.5, skilledFee: [25, 40],
   },
-  intro: ['Three settlers arrive at the edge of the Mumblewood with a cart, a kettle, a stack of borrowed books and great optimism.', 'Nobody knows how to build a kitchen yet. A research desk would be a start.', 'It\u2019s late summer. Winter comes in about two weeks, and then the fields and orchards sleep.'],
+  intro: ['Three settlers arrive at the edge of the Mumblewood with a cart, a kettle, a stack of borrowed books and great optimism.', 'Nobody knows how to build a kitchen yet. A research desk would be a start.', 'It\u2019s spring. The Crown wants results before winter, which comes in a month, when the fields and orchards sleep.'],
 };

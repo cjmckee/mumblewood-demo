@@ -76,15 +76,15 @@ function feastTown(defs: string[], larder: Record<string, number>, ready = false
   return { w, at, pav: at('pavilion') };
 }
 {
-  // the bot follows a finale's goods all the way down: a pie oven's quality meal wants a good-tier dish from the bakery,
-  // which wants flour, and smoked fish or hotpot. Each is switched on in whichever workshop makes it, not only the last step.
+  // the bot follows a finale's goods all the way down: the feast's good meals come from the bakery (which wants flour)
+  // and the cookhouse (hotpot, which wants smoked fish). Each is switched on in whichever workshop makes it.
   const { w, at } = feastTown(['dock', 'smokehouse', 'cookhouse', 'pieoven', 'bakery'], { cordial: 14 });
   w.res.fish = 40; w.res.herbs = 20; w.res.flour = 20; w.res.berries = 20;
   autoBuild(w);
   const on = (id: string, out: string) => { const b = at(id); return recipesOf(b).some((r, i) => r.output === out && recipeOn(b, i)); };
   const onAt = (id: string) => recipesOf(at(id)).filter((r, i) => recipeOn(at(id), i)).map(r => r.output).join('+');
-  check((on('pieoven', 'honeycake') || on('pieoven', 'fishpie')) && on('smokehouse', 'smokedFish') && (on('bakery', 'pie') || on('bakery', 'bread')),
-    `for quality meals the pie oven, the smokehouse and the bakery all work the route (pie oven ${onAt('pieoven')}, smokehouse ${onAt('smokehouse')}, bakery ${onAt('bakery')}, cookhouse ${onAt('cookhouse')})`);
+  check(on('smokehouse', 'smokedFish') && (on('bakery', 'pie') || on('bakery', 'bread')) && on('cookhouse', 'hotpot'),
+    `for good meals the bakery, the cookhouse and the smokehouse all work the route (pie oven ${onAt('pieoven')}, smokehouse ${onAt('smokehouse')}, bakery ${onAt('bakery')}, cookhouse ${onAt('cookhouse')})`);
 }
 {
   // a larder one drink short gets a whole one more
@@ -104,13 +104,13 @@ function feastTown(defs: string[], larder: Record<string, number>, ready = false
   check(feastCheck(w).hungry === 0 && !(pav.delivered.hippocras ?? 0), `a guest who dislikes cordial still sits down to one, and no hippocras is carried in (${feastCheck(w).hungry} unserved)`);
 }
 {
-  // nobody refuses a quality meal, and nobody dislikes more than one drink: a larder with both quality drinks suits anyone
+  // nobody dislikes every feast meal, and nobody dislikes more than one drink: a larder with both quality drinks suits anyone
   let n = 0, bad = 0;
   for (let s = 1; s <= 60; s++) for (const c of createWorld(s * 101).colonists) {
     n++;
-    if (c.tastes.dislikes.some(r => FEAST_MEALS.includes(r)) || c.tastes.dislikes.filter(r => FEAST_DRINKS.includes(r)).length > 1) bad++;
+    if (c.tastes.dislikes.filter(r => FEAST_MEALS.includes(r)).length >= FEAST_MEALS.length || c.tastes.dislikes.filter(r => FEAST_DRINKS.includes(r)).length > 1) bad++;
   }
-  check(bad === 0, `of ${n} settlers, ${bad} would refuse every quality meal or both quality drinks`);
+  check(bad === 0, `of ${n} settlers, ${bad} would refuse every feast meal or both quality drinks`);
 }
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 if (failed) process.exit(1);

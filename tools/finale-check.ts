@@ -81,7 +81,7 @@ const untilHour = (w: World, h: number, each: () => void = () => {}) => { for (l
   while (!hall.built && h < 24 * 20) { for (const c of alive(w)) { c.mood = 70; c.hunger = 90; } w.res.planks = Math.max(w.res.planks, 20); w.res.stew = Math.max(w.res.stew, 20); w.res.honeycake = Math.max(w.res.honeycake, 20); w.res.hippocras = Math.max(w.res.hippocras, 20); runHours(w, 1); h++; clear(w); }
   ok(hall.built, `content settlers finish all three stages (${h}h, stage ${hall.stage})`);
   ok((hall.stage ?? 0) === 2, 'the Hall went through three stages');
-  ok(costOf({ ...hall, stage: 0 }).fine === 30 && costOf({ ...hall, stage: 1 }).feastMeal === FINALE_COLONISTS && costOf({ ...hall, stage: 2 }).feastDrink === FINALE_COLONISTS, `stage costs: 30 fine, ${FINALE_COLONISTS} magnificent meals, ${FINALE_COLONISTS} quality drinks: one each for the ${FINALE_COLONISTS} colonists the Hall asks for`);
+  ok(costOf({ ...hall, stage: 0 }).fine === 20 && costOf({ ...hall, stage: 1 }).feastMeal === FINALE_COLONISTS && costOf({ ...hall, stage: 2 }).feastDrink === FINALE_COLONISTS, `stage costs: 20 fine, ${FINALE_COLONISTS} good meals, ${FINALE_COLONISTS} quality drinks: one each for the ${FINALE_COLONISTS} colonists the Hall asks for`);
   void laborers; void BUILDING_BY_ID;
 }
 
@@ -100,7 +100,7 @@ function pavilion(w: World, larder: Partial<Record<string, number>>, full = true
   ok(apply(w, { type: 'callFeast' }) !== null, 'the feast can\u2019t be called before the pavilion is stocked');
   ok(/Place the feast pavilion/.test(charterProgress(w)?.label ?? ''), 'the card says to place it');
   const half = pavilion(w, { honeycake: 9, cordial: FINALE_COLONISTS }, false);
-  ok(new RegExp(`larder 9 / ${FINALE_COLONISTS} quality meals, ${FINALE_COLONISTS} / ${FINALE_COLONISTS} quality drinks`).test(charterProgress(w)?.label ?? ''), `the card shows the larder (${charterProgress(w)?.label})`);
+  ok(new RegExp(`larder 9 / ${FINALE_COLONISTS} good meals, ${FINALE_COLONISTS} / ${FINALE_COLONISTS} quality drinks`).test(charterProgress(w)?.label ?? ''), `the card shows the larder (${charterProgress(w)?.label})`);
   // released, with goods back in storage
   const before = w.res.honeycake;
   ok(apply(w, { type: 'releaseStash', building: half.uid }) === null && w.res.honeycake === before + 9 && !Object.keys(half.delivered).length, 'releasing the larder puts it back in storage');

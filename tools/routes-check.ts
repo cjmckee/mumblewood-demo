@@ -202,7 +202,7 @@ for (const r of routes) {
   check(!!lover || !!hater, 'found colonists with a taste for or against bread');
 }
 
-// the variety charter: 60 renown at table from 3 kinds of meal (good 2, quality 4; plain meals earn none)
+// the variety charter: 20 renown at table from 2 kinds of meal (good 2, quality 4; plain meals earn none)
 {
   const w = worldWith('grove');
   // A varied table also asks for 10 colonists and a 24-hour average mood of 55
@@ -210,13 +210,13 @@ for (const r of routes) {
   w.charter = 'menu'; w.chartersDone = []; w.charterHolds = [];
   const cheer = () => { for (const c of alive(w)) { c.mood = 70; c.moodTarget = 70; } w.moodLog = Array(24).fill(70); };
   cheer();
-  // plenty of renown, but from two kinds, and stew doesn't count as a third
-  w.tally = { eaten: { stew: 40, bread: 20, pie: 20 }, drunk: {}, made: {}, used: {} };
+  // plenty of renown, but from one kind, and stew doesn't count as a second
+  w.tally = { eaten: { stew: 40, bread: 20 }, drunk: {}, made: {}, used: {} };
   run(w, 1);
   const pending = w.charter === 'menu';
   w.tally.eaten.hotpot = 6; cheer();
   run(w, 1);
-  check(pending && w.chartersDone.includes('menu'), 'A varied table waits for a third kind with renown, then completes');
+  check(pending && w.chartersDone.includes('menu'), 'A varied table waits for a second kind with renown, then completes');
 }
 void built;
 console.log(failed ? `${failed} failed` : 'all passed');

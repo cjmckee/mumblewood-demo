@@ -1,7 +1,7 @@
 // Charters that count goods enjoyed or made since they were picked, renown, and the quality finale.
 // npx tsx tools/tally-check.ts
 import assert from 'node:assert/strict';
-import { CHARTERS, BUILDINGS, MEALS, CATEGORIES, TIER, ResourceId, SiteId, InputKey, membersOf, CharterMetric } from '../src/sim/content';
+import { CHARTERS, BUILDINGS, MEALS, CATEGORIES, TIER, ResourceId, SiteId, InputKey, membersOf, CharterMetric, atLeast } from '../src/sim/content';
 import { createWorld, DRINK_SITES, apply, alive, runHours, debugGrow, reconcileStock, flow, tallyOf, renownOf, charterProgress, findSpot, siteOk, FEAST_MEALS, FEAST_DRINKS, World, recipesOf, recipeOn } from '../src/sim/world';
 import { autoBuild, autoFoodRules, ROUTE_AVOID } from '../src/sim/autoplayer';
 
@@ -48,15 +48,15 @@ ok(CHARTERS.filter(c => c.tier === 2).every(c => parts(c.metric).some(p => p.kin
   w.tally.eaten.honeycake = 3;
   ok(renownOf(w, 'meal').points === 52 && renownOf(w, 'meal').kinds.length === 2, 'a quality meal earns 4, but 3 of a kind don’t count as a kind yet');
   const label = charterProgress(w)?.label ?? '';
-  ok(/52 \/ 40 renown · 2 \/ 3 kinds/.test(label), `the card says where renown stands (${label})`);
+  ok(/52 \/ 20 renown · 2 \/ 2 kinds/.test(label), `the card says where renown stands (${label})`);
 }
 
-// 5. The finales' goods: quality meals and quality drinks, made on every map; the supper house plates a ploughman's supper.
+// 5. The finales' goods: good meals or better and quality drinks, made on every map; the supper house plates a ploughman's supper.
 const SITE_IDS: SiteId[] = ['grove', 'meadow', 'soil', 'clay', 'oaks'];
 function makeable(w: World, r: ResourceId, depth = 5): boolean {
   return depth >= 0 && BUILDINGS.some(d => siteOk(w, d) && (d.recipes ?? []).some(rec => rec.output === r && (Object.keys(rec.inputs) as InputKey[]).every(k => membersOf(k).some(m => makeable(w, m, depth - 1)))));
 }
-ok(FEAST_MEALS.length >= 2 && FEAST_MEALS.every(r => TIER[r] === 'quality'), `the feast serves quality meals (${FEAST_MEALS})`);
+ok(FEAST_MEALS.length >= 2 && FEAST_MEALS.every(r => TIER[r] === 'quality' || TIER[r] === 'good'), `the feast serves good meals or better (${FEAST_MEALS})`);
 ok(FEAST_DRINKS.length >= 2 && FEAST_DRINKS.every(r => TIER[r] === 'quality'), `the feast has quality drinks to choose from, so tastes can be met (${FEAST_DRINKS})`);
 for (let i = 0; i < SITE_IDS.length; i++) for (let j = i + 1; j < SITE_IDS.length; j++) {
   if (![SITE_IDS[i], SITE_IDS[j]].some(x => DRINK_SITES.includes(x))) continue; // every map has a drink site
@@ -74,14 +74,14 @@ for (let i = 0; i < SITE_IDS.length; i++) for (let j = i + 1; j < SITE_IDS.lengt
   ok((w.flows['supper:+supperhouse'] ?? 0) > 2 && (w.flows['bread:-supperhouse'] ?? 0) > 0 && (w.flows['hotpot:-supperhouse'] ?? 0) > 0, 'the supper house plates suppers from bread and hotpot');
 }
 
-// 6. Nobody dislikes a quality meal, so one kind can serve a whole feast.
+// 6. Nobody dislikes a quality meal, so one kind can serve a whole feast (a disliked good meal is still eaten there).
 {
   const w = createWorld(39); debugGrow(w, 40);
-  ok(alive(w).every(c => FEAST_MEALS.every(r => !c.tastes.dislikes.includes(r))), 'no settler dislikes a quality meal');
+  ok(alive(w).every(c => atLeast(MEALS, 'quality').every(r => !c.tastes.dislikes.includes(r))), 'no settler dislikes a quality meal');
 }
 
-// 7. The bot, during the Long Table: a pie oven aimed at honey cakes, the bakery keeps making the fruit pies they
-//    need, and what the quality meals are made from is kept for the pavilion while there's other food.
+// 7. The bot, during the Long Table: the kitchens keep working (a pie oven on honey cakes, the bakery on fruit pies),
+//    and with good meals enough in store for every guest, only the feast's quality drinks are kept for the pavilion.
 {
   const w = createWorld(41); w.nextEventHour = 1e9; debugGrow(w, 14); w.charter = 'longtable'; w.decisions = [];
   for (const id of ['pieoven', 'bakery', 'cookhouse']) { if (!w.owned.includes(id)) w.owned.push(id); const spot = findSpot(w, id); assert(spot); apply(w, { type: 'place', def: id, ...spot }); w.buildings.at(-1)!.built = true; }
@@ -96,8 +96,8 @@ for (let i = 0; i < SITE_IDS.length; i++) for (let j = i + 1; j < SITE_IDS.lengt
   ok(on(bakery, 'pie'), `the bakery still bakes their fruit pies (${recipesOf(bakery).filter((r, i) => recipeOn(bakery, i)).map(r => r.output)})`);
   autoFoodRules(w);
   ROUTE_AVOID.length = 0;
-  // the reserve is the route's: honey cakes from fruit pies. Stew, bread, hotpot and smoked fish aren't on it.
-  ok(['pie', 'honeycake'].every(r => w.forbidden.includes(r as never)), `what the route's honey cakes are made from is kept for the pavilion (${w.forbidden})`);
+  // 26 good meals in store for 6 guests: the reserve is the deep chain's, the quality drinks
+  ok(['hippocras', 'cordial'].every(r => w.forbidden.includes(r as never)), `the feast's quality drinks are kept for the pavilion (${w.forbidden})`);
   ok(!['stew', 'bread', 'hotpot', 'smokedFish'].some(r => w.forbidden.includes(r as never)), `everything off the route is still eaten (${w.forbidden})`);
 }
 // 8. Hale and hearty can be finished without anyone falling ill.

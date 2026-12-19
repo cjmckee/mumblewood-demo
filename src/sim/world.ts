@@ -156,7 +156,7 @@ export interface Building {
   /** Earned double output waits here if the workshop shelf cannot hold it yet. */
   /** buildings built in stages (the Crown's Hall): which stage is under way */
   stage?: number;
-  /** finales: how many colonists the bill is for (a quality meal and a quality drink each), kept up to date while it's unbuilt */
+  /** finales: how many colonists the bill is for (a good meal and a quality drink each), kept up to date while it's unbuilt */
   headcount?: number;
   /** quarter-turns from the blueprint's facing: 0 doorway towards +y, 1 towards +x, 2 towards -y, 3 towards -x. Missing means 0 */
   rot?: number;
@@ -178,7 +178,7 @@ export interface Caravan {
 
 export type Decision =
   | { kind: 'charter-complete'; charter: string; tier: 1 | 2; gold: number; strainBefore: number; strainAfter: number }
-  | { kind: 'charter'; tier: 1 | 2 | 3; options: string[] }
+  | { kind: 'charter'; tier: 1 | 2 | 3; options: string[]; /** offered after abandoning one: no fresh drafts */ swap?: boolean }
   | { kind: 'blueprint'; options: string[] }
   | { kind: 'recruit'; options: Colonist[] }
   | { kind: 'perk'; options: string[]; why?: 'season' | 'charter' }
@@ -225,6 +225,14 @@ export interface World {
   rot?: Partial<Record<ResourceId, number>>;
   opinions: Record<string, number>;
   status: 'playing' | 'won' | 'lost';
+  /** how the run ended, when it ended in a loss: too many gone, or the Crown's patience ran out */
+  lostTo?: 'collapse' | 'patience';
+  /** the Crown's patience (START.patience), 0 to 100; missing in saves from before the clock, which then has none */
+  patience?: number;
+  /** thirds of the open charter's progress already rewarded with patience */
+  patienceThirds?: number;
+  /** charters abandoned this run; an abandoned charter isn't offered again */
+  abandoned?: string[];
   strain: number; nextEventHour: number;
   errands: Errand[]; nextErrandId: number;
   /** hourly average mood since the charter began (last 24 kept), for the mood charters */
@@ -929,7 +937,7 @@ export function createWorld(seed: number, options: { colonists?: number; startDa
     res: { flax: 0, cloth: 0, hides: 0, leather: 0, coats: 0, wood: 0, berries: 0, fish: 0, mushrooms: 0, stew: 0, pie: 0, smokedFish: 0, planks: 0, ale: 0, apples: 0, grain: 0, honey: 0, cider: 0, mead: 0, clay: 0, reeds: 0, bricks: 0, wicker: 0, herbs: 0, flour: 0, bread: 0, poultice: 0, tonic: 0, acorns: 0, driedMushrooms: 0, hotpot: 0, cordial: 0, hippocras: 0, supper: 0, fishpie: 0, honeycake: 0, harvest: 0, ...sc.res },
     owned: [...sc.unlocked], perks: [], gold: sc.trade.gold, caravan: null,
     charterTier: 1, charter: null, charterHours: 0, chartersDone: [],
-    decisions: [], log: [], opinions: {}, status: 'playing', strain: 0, nextEventHour: 24 * 1.6, sites: [], rerolls: 0,
+    decisions: [], log: [], opinions: {}, status: 'playing', strain: 0, patience: sc.patience.on ? sc.patience.start : undefined, nextEventHour: 24 * 1.6, sites: [], rerolls: 0,
     errands: [], nextErrandId: 1, moodLog: [], ateOffTable: false, forbidden: [],
     nextUid: 1, nextColonistId: 1, autoAssignNew: false, open: {}, rot: {},
     flows: {}, flowLog: [],
@@ -985,10 +993,36 @@ function assignBeds(w: World) {
 /** blueprints that help a charter; a draft always offers one while the colony owns fewer than two */
 export const charterHelpers = (id: string | null) => (id ? CHARTERS.find(c => c.id === id)?.helpers ?? [] : []);
 export const charterDef = (id: string | null) => (id ? CHARTERS.find(c => c.id === id) : undefined);
-/** a charter offer: charters of the tier, on maps that have the sites they need */
-function charterDecision(w: World, tier: 1 | 2 | 3): Decision {
-  const pool = CHARTERS.filter(c => c.tier === tier && (!c.sites || c.sites.every(x => w.sites.includes(x))));
-  return { kind: 'charter', tier, options: shuffle(w, pool).slice(0, 3).map(c => c.id) };
+/** a charter offer: charters of the tier, on maps that have the sites they need, leaving out any abandoned this run */
+function charterDecision(w: World, tier: 1 | 2 | 3, swap = false): Decision {
+  const fits = (c: CharterDef) => c.tier === tier && (!c.sites || c.sites.every(x => w.sites.includes(x)));
+  let pool = CHARTERS.filter(c => fits(c) && !w.abandoned?.includes(c.id));
+  if (!pool.length) pool = CHARTERS.filter(fits);
+  const d: Decision = { kind: 'charter', tier, options: shuffle(w, pool).slice(0, 3).map(c => c.id) };
+  if (swap) d.swap = true;
+  return d;
+}
+/** the Crown's patience a game day costs now: START.patience.drain, rising by its ramp as the run goes on (if it has one) */
+export function patiencePerDay(w: World) {
+  const p = START.patience;
+  return p.drain * (p.ramp > 0 ? 1 + Math.max(0, w.hour / 24 - 1) / p.ramp : 1);
+}
+/** days until the Crown's patience runs out at the coming days' rate, with nothing refilling it (null with no clock) */
+export function patienceDaysLeft(w: World): number | null {
+  if (w.patience == null) return null;
+  let left = w.patience, h = 0;
+  const p = START.patience;
+  for (; left > 0 && h < 24 * 99; h++) left -= p.drain * (p.ramp > 0 ? 1 + Math.max(0, (w.hour + h) / 24 - 1) / p.ramp : 1) / 24;
+  return h / 24;
+}
+function spendPatience(w: World, n: number) { if (w.patience != null && n > 0) w.patience = Math.max(0, w.patience - n); }
+/** whether the open charter can be abandoned now: one is open, and the Crown would still be patient afterwards */
+export function canAbandon(w: World): string | null {
+  if (w.status !== 'playing') return 'The run is over.';
+  if (!w.charter) return 'No charter to abandon.';
+  if (w.decisions.some(d => d.kind === 'charter')) return 'A charter is already being chosen.';
+  if (w.patience != null && w.patience <= START.patience.abandon) return 'The Crown wouldn\u2019t stand for it.';
+  return null;
 }
 
 // ---------- Research ----------
@@ -1147,6 +1181,8 @@ export type Command =
   | { type: 'name'; name: string }
   | { type: 'autoAssign' }
   | { type: 'foreman'; on: boolean }
+  /** give up the open charter for another of its tier, at a cost in the Crown's patience */
+  | { type: 'abandonCharter' }
   | { type: 'handBack'; colonist?: number; building?: number }
   | { type: 'setAutoAssignNew'; value: boolean }
   | { type: 'storageFilter'; building: number; allow: ResourceId[] | null }
@@ -1424,6 +1460,18 @@ function applyCommand(w: World, cmd: Command): string | null {
     }
     // reset work: everyone back on the default grid, and back in the foreman's hands
     case 'autoAssign': autoAssign(w); for (const c of alive(w)) delete c.handSet; w.foremanDue = true; return null;
+    case 'abandonCharter': {
+      const why = canAbandon(w); if (why) return why;
+      const c = charterDef(w.charter)!;
+      (w.abandoned ??= []).push(c.id);
+      spendPatience(w, START.patience.abandon);
+      w.charter = null; w.tally = freshTally(); w.moodLog = []; w.charterHolds = [];
+      if (w.feast) w.feast = undefined;
+      addLog(w, `The colony gives up on ${c.name}. The Crown sends a sigh by return of post, and another list.`, 'bad');
+      w.decisions.unshift(charterDecision(w, c.tier, true));
+      w.version++; w.foremanDue = true;
+      return null;
+    }
     case 'foreman': w.foreman = cmd.on; if (cmd.on) w.foremanDue = true; w.version++; return null;
     case 'handBack': {
       if (cmd.colonist != null) { const c = colonistById(w, cmd.colonist); if (!c || c.left) return 'No such settler.'; delete c.handSet; }
@@ -1461,7 +1509,7 @@ function resolveDecision(w: World, option: number): string | null {
     case 'charter-complete': break;
     case 'charter': {
       const id = d.options[option] ?? d.options[0];
-      w.charter = id; w.charterHours = 0; w.tally = freshTally(); w.foremanDue = true;
+      w.charter = id; w.charterHours = 0; w.tally = freshTally(); w.foremanDue = true; w.patienceThirds = 0;
       w.moodLog = []; w.charterHolds = [];
       const next = w.decisions[0];
       if (next?.kind === 'blueprint') w.decisions[0] = blueprintDecision(w);
@@ -1469,6 +1517,8 @@ function resolveDecision(w: World, option: number): string | null {
       addLog(w, `New charter from the Crown: ${def.name}.`);
       // a monument charter hands over its blueprint
       for (const m of def.metric.kind === 'all' ? def.metric.parts : [def.metric]) if ((m.kind === 'monument' || m.kind === 'longTable') && !w.owned.includes(m.kind === 'monument' ? m.def : 'pavilion')) { const id = m.kind === 'monument' ? m.def : 'pavilion'; w.owned.push(id); addLog(w, `The Crown sends plans for ${m.kind === 'monument' ? BUILDING_BY_ID[id].name : 'a feast pavilion'}. Find it a good spot.`, 'good'); }
+      // a charter swapped in for an abandoned one keeps the thirds already paid and brings no drafts of its own
+      if (d.swap) break;
       // drafts that wait for the first charter start now, with an offer that knows what the charter needs
       w.draftMarks = 0;
       // outside the day timer, every charter brings drafts to start its route (START.drafts.onPick)
@@ -3074,6 +3124,8 @@ function hourly(w: World) {
   // strain builds up with the colony's size and the run's length, faster when people's needs go unmet and slower when
   // they're met; relief (charters) brings it back down
   w.strain += strainPerDay(w) / 24;
+  if (w.patience != null && w.status === 'playing') w.patience = Math.max(0, w.patience - patiencePerDay(w) / 24);
+  if (w.charter) w.charterHours++;
   void sc; void d; void pop;
 
   if (h >= 18 || h < 6) {
@@ -3164,8 +3216,12 @@ function hourly(w: World) {
   }
   if (w.hour >= w.nextEventHour && h >= 8 && h <= 20) triggerEvent(w);
   if (w.status === 'playing' && (lost(w) >= sc.collapse.lost || alive(w).length <= sc.collapse.minAlive)) {
-    w.status = 'lost';
+    w.status = 'lost'; w.lostTo = 'collapse';
     addLog(w, 'Too many settlers are gone. The Crown revokes the charter. The kettle remains.', 'bad');
+  }
+  if (w.status === 'playing' && w.patience != null && w.patience <= 0) {
+    w.status = 'lost'; w.lostTo = 'patience';
+    addLog(w, 'The Crown\u2019s patience has run out. A courier arrives with a recall order and an itemised bill for the kettle.', 'bad');
   }
 }
 
@@ -3174,7 +3230,7 @@ function die(w: World, c: Colonist, cause: string) {
   c.clinicRequestedAt=bedridden(c)?w.hour:undefined;
   dropTask(w, c);
   const e = w.errands.find(x => x.assignee === c.id); if (e) e.assignee = null;
-  c.left = true; c.died = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; c.errand = null; w.stats.deaths++; w.lastLoss = w.hour;
+  c.left = true; c.died = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; c.errand = null; w.stats.deaths++; w.lastLoss = w.hour; spendPatience(w, START.patience.death);
   addLog(w, `${c.name} has died of ${cause}. ${pick(w, EULOGIES)}`, 'bad');
   const p = colonistById(w, c.partner);
   if (p) { p.partner = null; addMemory(w, p, 'widowed', `${first(c)} died`, -20, 96); }
@@ -3285,7 +3341,7 @@ function startBreak(w: World, c: Colonist) {
 
 function leave(w: World, c: Colonist, carted = false) {
   dropTask(w, c);
-  c.left = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; w.stats.departures++; w.lastLoss = w.hour;
+  c.left = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; w.stats.departures++; w.lastLoss = w.hour; spendPatience(w, START.patience.left);
   const e = w.errands.find(x => x.assignee === c.id); if (e) e.assignee = null;
   c.errand = null;
   if (!carted) addLog(w, `${c.name} packed a sack and wandered off into the woods, muttering.`, 'bad');
@@ -3455,7 +3511,7 @@ function metricValue(w: World, m: CharterMetric, slot: number): { value: number;
         const need = costOf(pav), left = remainingCost(pav), total = sum(need), got = (pav.stage ?? 0) >= 1 ? total - sum(left) : 0;
         const larder = larderOf(pav), meals = FEAST_MEALS.reduce((n, r) => n + (larder[r] ?? 0), 0), drinks = FEAST_DRINKS.reduce((n, r) => n + (larder[r] ?? 0), 0);
         return { value: (pav.stage ?? 0) >= 1 ? 0.1 + 0.85 * got / Math.max(1, total) : 0.05, target: 1,
-          label: (pav.stage ?? 0) >= 1 ? `larder ${Math.floor(meals)} / ${m.pop} quality meals, ${Math.floor(drinks)} / ${m.pop} quality drinks` : 'raising the feast pavilion' };
+          label: (pav.stage ?? 0) >= 1 ? `larder ${Math.floor(meals)} / ${m.pop} good meals, ${Math.floor(drinks)} / ${m.pop} quality drinks` : 'raising the feast pavilion' };
       }
       const f = feastCheck(w);
       return { value: Math.min(0.99, Math.min(f.served, m.pop) / m.pop * (f.ok ? 1 : 0.95)), target: 1, label: `${f.served} / ${m.pop} would be served · ${f.seats} seats${f.sulkers ? ` · ${f.sulkers} sulking` : ''}${w.feast?.called ? ' · called for dusk' : ''}` };
@@ -3464,8 +3520,8 @@ function metricValue(w: World, m: CharterMetric, slot: number): { value: number;
 }
 
 
-/** the founders' feast serves quality meals and quality drinks (several kinds, so tastes can be met) */
-export const FEAST_MEALS = atLeast(MEALS, 'quality'), FEAST_DRINKS = atLeast(CATEGORIES.drink.members, 'quality');
+/** the founders' feast serves good meals and quality drinks (several kinds, so tastes can be met) */
+export const FEAST_MEALS = atLeast(MEALS, 'good'), FEAST_DRINKS = atLeast(CATEGORIES.drink.members, 'quality');
 /** the feast pavilion: placed, raised, stocking its larder, or stocked and ready as the feast hall */
 export const pavilionOf = (w: World) => w.buildings.find(b => b.def === 'pavilion');
 /** what's in the pavilion's larder: goods delivered while it's being stocked, kept when it's ready */
@@ -3489,7 +3545,7 @@ export function feastUnservedDrinks(w: World): Colonist[] {
   for (const r of FEAST_DRINKS) pool[r] = (pav?.delivered[r] ?? 0) + w.res[r];
   return alive(w).filter(c => !c.sulking && !bedridden(c)).filter(c => !serving(pool, c, FEAST_DRINKS, true));
 }
-/** guests the larder, topped up from storage, still couldn't give a quality meal: someone who arrived after it was stocked */
+/** guests the larder, topped up from storage, still couldn't give a good meal: someone who arrived after it was stocked */
 export function feastUnservedMeals(w: World): Colonist[] {
   const pav = pavilionOf(w);
   const pool: Partial<Record<ResourceId, number>> = {};
@@ -3498,7 +3554,7 @@ export function feastUnservedMeals(w: World): Colonist[] {
 }
 /** the founders' feast seats everyone who can walk to it, and at least the number the charter asks for: a sulker staying away sinks it */
 const feastTarget = (w: World) => Math.max((charterDef(w.charter)?.metric as { pop?: number } | undefined)?.pop ?? FINALE_COLONISTS, alive(w).filter(c => !bedridden(c)).length);
-/** a dry run of the founders' feast: who would come, and who would get a quality meal and a quality drink from the larder */
+/** a dry run of the founders' feast: who would come, and who would get a good meal and a quality drink from the larder */
 export function feastCheck(w: World) {
   const people = alive(w).filter(c => !bedridden(c));
   const sulkers = people.filter(c => c.sulking).length;
@@ -3568,6 +3624,20 @@ export function draftSteps(w: World): { ratio: number; earned: number; got: numb
   const got = w.draftMarks ?? 0;
   return { ratio, earned, got, nextAt: got < 2 && how !== 'parts' ? (got + 1) / 3 : null };
 }
+/**
+ * How far the open charter's work has got, 0 to 1: the average of its parts that take making or building (goods,
+ * renown, buildings, a monument, the feast), each counted up to full. Head count and mood aren't work, so they count
+ * only when a charter has nothing else.
+ */
+export function workProgress(w: World): number {
+  const c = charterDef(w.charter); if (!c) return 0;
+  const parts = c.metric.kind === 'all' ? c.metric.parts : [c.metric];
+  const ratios = parts.map((p, i) => ({ p, x: metricValue(w, p, c.metric.kind === 'all' ? i : 0) }))
+    .filter(({ p }) => p.kind !== 'population' && p.kind !== 'avgMood')
+    .map(({ x }) => (x.target > 0 ? Math.min(1, x.value / x.target) : 1));
+  if (!ratios.length) return charterProgress(w)?.ratio ?? 0;
+  return ratios.reduce((a, b) => a + b, 0) / ratios.length;
+}
 export function charterProgress(w: World) {
   const c = charterDef(w.charter);
   if (!c) return null;
@@ -3605,8 +3675,14 @@ function checkCharter(w: World) {
     if (v.value < v.target) while (marks > (w.draftMarks ?? 0)) { w.draftMarks = (w.draftMarks ?? 0) + 1; offerDraft(w); }
     else owedDrafts = Math.max(0, marks - (w.draftMarks ?? 0));
   }
+  // the Crown's patience: each third of the way there wins back a little of it
+  if (w.patience != null && v.target > 0) {
+    const thirds = Math.min(2, Math.floor(3 * workProgress(w)));
+    while ((w.patienceThirds ?? 0) < thirds) { w.patienceThirds = (w.patienceThirds ?? 0) + 1; w.patience = Math.min(100, w.patience + START.patience.third); }
+  }
   if (v.value < v.target) return;
   w.chartersDone.push(c.id); w.charter = null;
+  if (w.patience != null) w.patience = Math.min(100, w.patience + START.patience.charter);
   // the next stage's newcomers are spread across it: its first recruit offer comes a full interval after this
   w.lastRecruitDay = day(w);
   addLog(w, `Charter complete: ${c.name}! The Crown sends a stiffly worded note of approval.`, 'good');

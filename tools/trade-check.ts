@@ -8,6 +8,7 @@ import { PRICE, TRADER_BY_ID } from '../src/sim/content';
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
+START.patience.on = false; // a check of trade over a whole year, not of pacing: no loss clock
 const w: World = createWorld(2024);
 // nobody runs this colony, so keep the larder topped up and it lasts the year the test needs
 const feed = () => { if (w.res.stew < 30) w.res.stew += 30; if (w.res.wood < 60) w.res.wood += 60; };

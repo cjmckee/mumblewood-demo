@@ -8,7 +8,7 @@
 // Output JSON (all runs) goes to dist/personas/<stamp>.json for later comparison.
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { createWorld, tick, apply, day, alive, avgMood, everyoneAsleep, tradeOf, isFocused, TICKS_PER_HOUR, COMMANDS, World } from '../src/sim/world';
+import { createWorld, tick, apply, day, alive, avgMood, everyoneAsleep, charterProgress, charterRequirements, tradeOf, isFocused, TICKS_PER_HOUR, COMMANDS, World, FEAST_MEALS } from '../src/sim/world';
 import { JOB_KINDS, WorkKind, CHARTERS, SLOTS, MEALS, DRINKS, atLeast } from '../src/sim/content';
 import { START } from '../src/sim/scenario';
 import { autoDecide, autoBuild, autoStaff, autoFoodRules, autoStorage, BOT, FOREMAN_SCOPE } from '../src/sim/autoplayer';
@@ -41,6 +41,8 @@ export interface Persona {
   foreman?: boolean;
   /** the bot's own loop, untouched: the reference */
   native?: boolean;
+  /** days without any progress on a charter before giving it up for another (0 or missing: never) */
+  abandonAfter?: number;
 }
 
 export const PERSONAS: Persona[] = [
@@ -77,10 +79,15 @@ export interface RunResult {
   persona: string; seed: number; status: string; day: number; charterDays: number[]; deaths: number; departures: number;
   firstLossDay: number | null; peakPop: number; endPop: number; minMood: number; commands: number; commandsPerDay: number;
   decisions: Record<string, number>; awakeHours: number; nightHours: number; min1x: number; minFast: number; charters: string[];
+  /** where a run that didn't end stood: the open charter, how far along, its parts, and the buildings owned */
+  /** a loss: to the Crown's patience or to too many gone */
+  lostTo?: string; cards: number;
+  stuck?: { charter: string | null; tier: number; days: number; ratio: number; parts: string[]; built: string[] };
 }
 
-function play(p: Persona, seed: number, maxDays: number): RunResult {
-  Object.assign(BOT, { staff: true, foodRules: true, storage: true, recipes: true, winPlan: true, finaleRoutes: true, effortPick: true, randomize: p.randomize ?? [] });
+/** one run of a persona; onHour (for tracing tools) sees the world after each game hour */
+export function play(p: Persona, seed: number, maxDays: number, onHour?: (w: World) => void): RunResult {
+  Object.assign(BOT, { staff: true, foodRules: true, storage: true, recipes: true, winPlan: true, finaleRoutes: true, effortPick: true, randomize: p.randomize ?? [], abandonAfter: KNOBS.abandon ?? p.abandonAfter ?? 0 });
   if (!p.plan) Object.assign(BOT, { winPlan: false, finaleRoutes: false, effortPick: false });
   COMMANDS.n = 0; COMMANDS.byType = {};
   const w: World = createWorld(seed);
@@ -112,6 +119,7 @@ function play(p: Persona, seed: number, maxDays: number): RunResult {
     }
     if (!p.native && p.staffEvery && (Math.round(w.hour) - 9) % p.staffEvery === 0) staff(w, !!p.soft);
     if (p.staffOnChange && (Math.round(w.hour) - 9) % p.every === 0 && changeKey() !== seen) { staff(w, !!p.soft); seen = changeKey(); }
+    onHour?.(w);
     if (w.chartersDone.length > charterDays.length) charterDays.push(+(w.hour / 24).toFixed(2));
     if (firstLossDay == null && w.stats.deaths + w.stats.departures > 0) firstLossDay = +(w.hour / 24).toFixed(2);
     if (Math.round(w.hour) % 24 === 12 && alive(w).length) minMood = Math.min(minMood, avgMood(w));
@@ -125,6 +133,12 @@ function play(p: Persona, seed: number, maxDays: number): RunResult {
     deaths: w.stats.deaths, departures: w.stats.departures, firstLossDay, peakPop: w.stats.peakPop, endPop: alive(w).length,
     minMood: Math.round(minMood), commands: COMMANDS.n, commandsPerDay: +(COMMANDS.n / Math.max(1, days)).toFixed(1), decisions,
     awakeHours: Math.round(awakeHours), nightHours: Math.round(nightHours), min1x: +realMin(SPEED_1X).toFixed(1), minFast: +realMin(SPEED_FAST).toFixed(1),
+    lostTo: w.lostTo, cards: nCards,
+    stuck: w.status !== 'playing' ? undefined : {
+      charter: w.charter, tier: w.charterTier, days: +(days - (charterDays.at(-1) ?? 0)).toFixed(1), ratio: +(charterProgress(w)?.ratio ?? 0).toFixed(2),
+      parts: charterRequirements(w).map(r => `${r.label} ${Math.floor(r.value)}/${r.target}`),
+      built: [...new Set(w.buildings.filter(b => b.built).map(b => b.def))].sort(),
+    },
   };
 }
 
@@ -144,13 +158,16 @@ function staff(w: World, soft: boolean) {
 /**
  * KNOBS='{"recruitEvery":2,"tally":0.6}': pacing what-ifs, applied in every worker. recruitEvery: days between recruit
  * offers in every season (and the first offer that day); tally: charter goods counts (meals eaten, drinks drunk,
- * planks made, renown) scaled by this; finale 'good': the finale's meals and drinks may be good-tier.
+ * planks made, renown) scaled by this; finale 'quality': the harder finale of before, a quality meal and drink each.
  */
-const KNOBS = JSON.parse(process.env.KNOBS ?? '{}') as { recruitEvery?: number; tally?: number; finale?: 'good'; scope?: Partial<typeof FOREMAN_SCOPE> };
+const KNOBS = JSON.parse(process.env.KNOBS ?? '{}') as { recruitEvery?: number; tally?: number; finale?: 'quality'; scope?: Partial<typeof FOREMAN_SCOPE>; start?: Record<string, unknown>; abandon?: number };
 // scope: what the game's foreman looks after besides staffing ({"recipes":true,"food":true,"storage":true})
 if (KNOBS.scope) Object.assign(FOREMAN_SCOPE, KNOBS.scope);
-// finale 'good': the finale takes good meals and any drink, not only quality ones
-if (KNOBS.finale === 'good') { SLOTS.feastMeal.members = atLeast(MEALS, 'good'); SLOTS.feastDrink.members = [...DRINKS]; }
+// start: any scenario setting, merged into START ({"patience":{"on":false}}, {"seasons":{"start":{"season":"summer","day":6}}})
+const merge = (to: Record<string, unknown>, from: Record<string, unknown>) => { for (const [k, v] of Object.entries(from)) { if (v && typeof v === 'object' && !Array.isArray(v) && to[k] && typeof to[k] === 'object') merge(to[k] as Record<string, unknown>, v as Record<string, unknown>); else to[k] = v; } };
+if (KNOBS.start) merge(START as unknown as Record<string, unknown>, KNOBS.start);
+// finale 'quality': the finale takes quality meals only (the stage costs and the feast both: the lists are changed in place)
+if (KNOBS.finale === 'quality') { const q = atLeast(MEALS, 'quality'); SLOTS.feastMeal.members = q; FEAST_MEALS.splice(0, FEAST_MEALS.length, ...q); }
 if (KNOBS.recruitEvery) { for (const k of Object.keys(START.seasons.recruitEvery) as (keyof typeof START.seasons.recruitEvery)[]) START.seasons.recruitEvery[k] = KNOBS.recruitEvery; START.firstRecruitDay = Math.min(START.firstRecruitDay, KNOBS.recruitEvery + 1); }
 if (KNOBS.tally) for (const c of CHARTERS) for (const m of c.metric.kind === 'all' ? c.metric.parts : [c.metric]) if (m.kind === 'tally' || m.kind === 'renown') m.amount = Math.max(1, Math.round(m.amount * KNOBS.tally!));
 
@@ -197,14 +214,16 @@ const med = (xs: number[]) => { if (!xs.length) return NaN; const s = [...xs].so
 const f = (x: number, d = 1) => (Number.isFinite(x) ? x.toFixed(d) : '-');
 export function report(results: RunResult[], ids: string[], maxDays: number) {
   console.log(`\nmaxDays=${maxDays}. win/lost/stall: share of runs. c1/c2/win: median day each charter finished (runs that got there). min@1x: median real minutes at 1x for winners (cards at ${CARD_SECONDS} s).`);
-  console.log(['persona'.padEnd(16), 'win', 'lost', 'stall', ' c1', ' c2', 'win', 'min@1x', 'min@fast', 'deaths', 'left', 'lossRun', 'cmd/day', 'minMood'].join('\t'));
+  console.log(`recall: share of runs lost to the Crown's patience. lossDay: median day of a loss. cards: decision cards a run.`);
+  console.log(['persona'.padEnd(16), 'win', 'lost', 'recall', 'stall', ' c1', ' c2', 'win', 'lossDay', 'min@1x', 'min@fast', 'deaths', 'left', 'cards', 'cmd/day', 'minMood'].join('\t'));
   for (const id of ids) {
     const rs = results.filter(r => r.persona === id); if (!rs.length) continue;
     const share = (s: string) => `${Math.round((rs.filter(r => r.status === s).length / rs.length) * 100)}%`;
     const won = rs.filter(r => r.status === 'won');
     const cday = (i: number) => med(rs.filter(r => r.charterDays.length > i).map(r => r.charterDays[i]));
-    console.log([id.padEnd(16), share('won'), share('lost'), share('timeout'), f(cday(0)), f(cday(1)), f(cday(2)), f(med(won.map(r => r.min1x)), 0), f(med(won.map(r => r.minFast)), 0),
-      f(avg(rs.map(r => r.deaths)), 2), f(avg(rs.map(r => r.departures)), 2), `${Math.round((rs.filter(r => r.deaths + r.departures > 0).length / rs.length) * 100)}%`,
+    const recall = `${Math.round((rs.filter(r => r.lostTo === 'patience').length / rs.length) * 100)}%`;
+    console.log([id.padEnd(16), share('won'), share('lost'), recall, share('timeout'), f(cday(0)), f(cday(1)), f(cday(2)), f(med(rs.filter(r => r.status === 'lost').map(r => r.day))), f(med(won.map(r => r.min1x)), 0), f(med(won.map(r => r.minFast)), 0),
+      f(avg(rs.map(r => r.deaths)), 2), f(avg(rs.map(r => r.departures)), 2), f(avg(rs.map(r => r.cards)), 0),
       f(avg(rs.map(r => r.commandsPerDay)), 0), f(avg(rs.map(r => r.minMood)), 0)].join('\t'));
   }
 }

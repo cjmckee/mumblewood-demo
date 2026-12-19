@@ -401,6 +401,12 @@ h3.first { margin-top: 4px; }
 .bp.locked.has-ico { grid-template-columns: auto 1fr; }
 button.strain { display: inline-flex; align-items: baseline; gap: 6px; font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
 .strain .rate { display: inline; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+button.patience { display: inline-flex; align-items: baseline; gap: 6px; font: inherit; color: inherit; text-align: left; background: none; border: 0; padding: 0; cursor: pointer; }
+.patience b { color: var(--accent, #e8a33c); font-size: 15px; font-variant-numeric: tabular-nums; }
+.patience .rate { display: inline; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.patience.low b, .patience.low .rate { color: var(--bad); }
+.ch-patience { color: var(--accent); white-space: nowrap; }
+.ch-patience.low { color: var(--bad); }
 .fest { display: block; margin-top: 4px; font: inherit; font-size: 11px; color: var(--accent); background: none; border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; cursor: pointer; white-space: nowrap; }
 small.fest { border: 0; padding: 0; color: var(--muted); cursor: default; }
 small.fest.on { color: var(--accent); }
@@ -549,7 +555,7 @@ button.leavers { display: inline-flex; align-items: center; }
 .recruit details p { font-size:12px; margin:4px 0; }
 #modal { align-content:start; padding-top:max(16px,env(safe-area-inset-top,0px)); }
 @media (min-height:900px) { #modal { align-content:safe center; } }
-button.strain { min-height:44px; }
+button.strain, button.patience { min-height:44px; }
 @media (max-width:600px) {
   button, summary, select { min-height:44px; }
   .tabs button { padding-inline:7px; font-size:12px; }

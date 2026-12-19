@@ -2,9 +2,10 @@
 // It reads the active charter and plays towards it, the way a person would.
 import { WANT_BY_ID, WantId, BUILDING_BY_ID, BUILDINGS, CATEGORIES, CharterMetric, RESEARCH_BY_ID, EVENTS, ResourceId, MEALS, RAW_FOODS, RESOURCES, Recipe, InputKey, membersOf, recipeRate, LORE_BOOST, GUILD_BOOST, RENOWN, TIER, TIER_STAGE, SLOTS, FINALE_COLONISTS, JobKind, JOB_KINDS, renownFor } from './content';
 import { assess, Concern, defsOf, KIND_DEFS } from './advisor';
-import { isFocused, FOREMAN } from './world';
+import { isFocused, FOREMAN, canAbandon, patiencePerDay, workProgress } from './world';
 import { World, feastUnservedDrinks, feastUnservedMeals, orderedRecipes, costOf, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS, workshopInputPlan, apply, alive, beds, mealTotal, sites, findSpot, CENTER, avgMood, built, MAP_SIZE, pathAt, terrainAt, T_WATER, bdef, workersAt, blockedReason, opinion, Building, Colonist, hourOfDay, charterProgress, buildingByUid, yieldIn, storageFree, storages, FOODS, GOODS, bedridden, foodTotal, currentRecipe, drinkTotal, siteOk, enabledRecipes, recipesOf, rerollCost, stockOf, usableHere, charterDef, charterHelpers, feastCheck, desks, researchLeft, edibleTotal, doorTile, centerOf, winterStores, storageCap, stored, lastDay, lastDayHours, remainingCost, seasonYield, recipeOn, spotOf, canPlace, coversPath, efficiencyAt, footprint, BUILD_MIN, BUILD_MAX, blockedGrid, storePrio, workHours, tradeOf, workPrio, wantMet, wantSupported } from './world';
 import { seasonOf } from './seasons';
+import { START } from './scenario';
 import { draftLinks } from './charterplan';
 
 const BLUEPRINT_PRIORITY = ['sawmill', 'pieoven', 'dock', 'cottage', 'brewery', 'ciderpress', 'tavern', 'kiln', 'claypit', 'carpenter', 'orchard', 'field', 'apiary', 'smokehouse', 'cellar', 'stage', 'bathhouse', 'bakery', 'cookhouse', 'supperhouse', 'mill', 'stillhouse', 'apothecary', 'herbgarden', 'oakhut', 'tailor', 'weaver', 'flaxfield', 'tanner', 'trapper'];
@@ -241,7 +242,7 @@ function manageRecipes(w: World) {
     if (p.kind === 'variety') for (const r of (p.members ?? CATEGORIES[p.category].members)) if (w.res[r] < p.each) wanted.add(r);
     // the founders' feast: a choice of drinks, so nobody is left with only one they dislike
     if (p.kind === 'longTable') {
-      // the pavilion's larder first: whatever of its quality meals and quality drinks are still owed
+      // the pavilion's larder first: whatever of its good meals and quality drinks are still owed
       const pav = w.buildings.find(x => x.def === 'pavilion' && !x.built);
       if (pav) for (const [k, n] of Object.entries(remainingCost(pav))) if (k !== 'fine' && !routedKeys.has(k)) for (const r of membersOf(k as InputKey)) if (w.res[r] < (n ?? 0)) wanted.add(r);
       for (const r of FEAST_MEALS) if (w.res[r] < alive(w).length) wanted.add(r);
@@ -249,7 +250,7 @@ function manageRecipes(w: World) {
       const unserved = feastUnservedDrinks(w), takes = (r: ResourceId) => unserved.some(c => !c.tastes.dislikes.includes(r));
       for (const r of FEAST_DRINKS) if (w.res[r] < 6 || takes(r)) wanted.add(r);
     }
-    // a monument's next stage: its goods (the Hall's quality meals, then its quality drinks) get made, not left to chance
+    // a monument's next stage: its goods (the Hall's good meals, then its quality drinks) get made, not left to chance
     if (p.kind === 'monument' && BOT.supperRules) { const b = w.buildings.find(x => x.def === p.def && !x.built); if (b) for (const [k, n] of Object.entries(remainingCost(b))) if (!routedKeys.has(k)) for (const r of membersOf(k as InputKey)) if (w.res[r] < (n ?? 0)) wanted.add(r); }
   }
   // daily fare: once there are meals enough, the better kitchens make quality meals for everyone, not just for charters
@@ -874,9 +875,27 @@ export function charterChain(w: World): string[] {
  * Experiment switches for the balance tools. `advisor` makes the bot play from what's on screen (the complaint
  * panel) instead of its own rules; it's off by default because, so far, it plays worse (see the project doc).
  */
-export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, off: [] as string[], skip: [] as string[] };
+export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, off: [] as string[], skip: [] as string[] };
 
 // ---------- Explaining the bot ----------
+/** the open charter's best work progress so far, and the hour it last grew, per world */
+const PROGRESS_SEEN = new WeakMap<World, { charter: string; best: number; hour: number }>();
+/**
+ * Give up a stuck charter, as a player would: one below the finale whose work hasn't moved for BOT.abandonAfter days
+ * (0: never), while
+ * the Crown's patience can stand the cost with a couple of days to spare. Slow progress is still progress: only a
+ * charter that's gone nowhere is dropped. Not the foreman's call: only the player's.
+ */
+export function autoAbandon(w: World) {
+  // the finale works in long steps (a stage, a stocked larder), so a quiet spell there isn't a stall
+  if (!BOT.abandonAfter || !w.charter || w.charterTier >= 3) return;
+  const now = workProgress(w), seen = PROGRESS_SEEN.get(w);
+  if (!seen || seen.charter !== w.charter || now > seen.best + 1e-6) { PROGRESS_SEEN.set(w, { charter: w.charter, best: Math.max(now, seen?.charter === w.charter ? seen.best : 0), hour: w.hour }); return; }
+  if (w.hour - seen.hour < BOT.abandonAfter * 24 || canAbandon(w)) return;
+  if (w.patience != null && w.patience - START.patience.abandon < 2 * patiencePerDay(w)) return;
+  apply(w, { type: 'abandonCharter' });
+}
+
 /** one thing the bot decided and why: each option with its score broken into parts, or a staffing or build step */
 export interface BotNote {
   day: number; hour: number; kind: 'decision' | 'staff' | 'build';
@@ -1226,6 +1245,7 @@ export function staffByNeed(w: World): { woodcutter: number; rawFood: number; wh
 /** Disable new construction when a caller manages a bounded project budget; staffing and food rules still run. */
 export function autoBuild(w: World, options: { construction?: boolean } = {}) {
   rememberEconomy(w);
+  autoAbandon(w);
   if (BOT.recipes && !(w.foreman && FOREMAN_SCOPE.recipes)) manageRecipes(w);
   const kind = charterKind(w);
   // the Hall's timber stage: planks are saved until it has its 30, then the rest of the colony may spend them

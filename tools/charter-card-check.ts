@@ -11,9 +11,9 @@ const steps = (r?: Route) => (r?.steps ?? []).map(s => `${s.how}:${s.def}`);
 
 const w: World = createWorld(777);
 const settled = charterPreview(w, 'settled');
-const meals = settled.conditions.find(c => c.text === '20 meals eaten');
+const meals = settled.conditions.find(c => c.text === '10 meals eaten');
 check(!!meals && steps(meals.route).includes('study:kitchen'), `fresh colony: meals need the stew kitchen studied (${steps(meals?.route)})`);
-const smoke = charterPreview(w, 'woodsmoke').conditions.find(c => c.text === '15 smoked fish eaten');
+const smoke = charterPreview(w, 'woodsmoke').conditions.find(c => c.text === '8 smoked fish eaten');
 check(steps(smoke?.route).includes('draft:dock'), `smoked fish needs a fishing dock drafted (${steps(smoke?.route)})`);
 const planks = charterPreview(w, 'firstplanks').conditions.find(c => c.text.includes('materials'));
 check(planks?.route?.state === 'ready' && planks.route.by === 'woodcutter', 'fine materials: the woodcutter already rough-saws planks');
@@ -24,17 +24,17 @@ check(!!pop && !pop.met && pop.have === '3 now', 'population shows how many ther
 
 // once the basics are studied, the kitchen only has to be placed
 debugGrow(w, 6);
-const known = charterPreview(w, 'settled').conditions.find(c => c.text === '20 meals eaten');
+const known = charterPreview(w, 'settled').conditions.find(c => c.text === '10 meals eaten');
 check(steps(known?.route).includes('build:kitchen'), `after research the kitchen is "build" (${steps(known?.route)})`);
 
 // a map without a meadow can never make tonics
 const noMeadow = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(s => createWorld(s)).find(x => !x.sites.includes('meadow'))!;
-const tonic = charterPreview(noMeadow, 'hearty').conditions.find(c => c.text === '12 tonics made');
+const tonic = charterPreview(noMeadow, 'hearty').conditions.find(c => c.text === '6 tonics made');
 check(tonic?.route?.state === 'never', 'tonics without a meadow: not on this map');
 
 // variety lists a route per kind
-const tasting = charterPreview(w, 'tasting').conditions.find(c => c.text.startsWith('30 renown from 3 kinds of drink'));
-check((tasting?.routes?.length ?? 0) === 3, `three drink routes are listed (${tasting?.routes?.map(r => r.good)})`);
+const tasting = charterPreview(w, 'tasting').conditions.find(c => c.text.startsWith('15 renown from 2 kinds of drink'));
+check((tasting?.routes?.length ?? 0) === 2, `two drink routes are listed (${tasting?.routes?.map(r => r.good)})`);
 
 // while a charter is under way, its panel gets the same routes: bread on a fresh map needs an oven (acorn meal can come from the kitchen)
 const f = createWorld(777);
@@ -58,7 +58,7 @@ check(g.decisions[0]?.kind === 'charter' && g.decisions[1]?.kind === 'perk', `ne
 
 // the requirement row names what it counts
 const h = createWorld(5); h.charter = 'bread';
-check(charterRequirements(h).some(r => r.label.endsWith('/ 20 bread eaten')), `tally requirement names the good and how it counts (${charterRequirements(h).map(r => r.label)})`);
+check(charterRequirements(h).some(r => r.label.endsWith('/ 10 bread eaten')), `tally requirement names the good and how it counts (${charterRequirements(h).map(r => r.label)})`);
 
 // any option whose label spends gold, meals, drinks, food, wood or planks declares it, with what happens if short
 const spends = /(\d+) (gold|meals?|drinks?|food|wood|planks)|Pay \d+|Toss them \d+|Slip him \d+/;

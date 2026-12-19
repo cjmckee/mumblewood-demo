@@ -164,8 +164,8 @@ export const SLOTS: Partial<Record<string, { name: string; members: ResourceId[]
   cured: { name: 'smoked fish or dried mushrooms', members: ['smokedFish', 'driedMushrooms'] },
   brew: { name: 'ale, cider or mead', members: ['ale', 'cider', 'mead'] },
   relish: { name: 'herbs or dried mushrooms', members: ['herbs', 'driedMushrooms'] },
-  /** the finales: any quality meal, any quality drink */
-  feastMeal: { name: 'quality meals', members: ['honeycake', 'supper', 'fishpie', 'harvest'] },
+  /** the finales: a good meal or better, and a quality drink (one deep chain and one shorter one) */
+  feastMeal: { name: 'good meals', members: ['honeycake', 'supper', 'fishpie', 'harvest', 'pie', 'hotpot', 'bread'] },
   feastDrink: { name: 'quality drinks', members: ['cordial', 'hippocras'] },
 };
 /** a category or a slot: an input that more than one good can fill */
@@ -264,7 +264,7 @@ export interface BuildingDef {
  * colony: a quality meal and a quality drink for every colonist, never fewer than this. Each newcomer adds to it,
  * so taking one on is a trade. Around 12 keeps individual needs manageable.
  */
-export const FINALE_COLONISTS = 8;
+export const FINALE_COLONISTS = 6;
 export const BUILDINGS: BuildingDef[] = [
   { id: 'hearth', name: 'Hearth', blurb: 'Where everyone gathers in the evening to gossip. Burns wood at night.', cost: {}, w: 2, h: 2, slots: 0, wall: 0x6b5a4a, roof: 0xe07a2e, height: 0.3 },
   { id: 'stockpile', name: 'Stockpile', blurb: 'An open patch of ground for goods. Holds 150. Food left out here spoils.', cost: {}, w: 2, h: 2, slots: 0, storage: 150, walkable: true, wall: 0x8a7a5a, roof: 0x8a7a5a, height: 0 },
@@ -314,11 +314,11 @@ export const BUILDINGS: BuildingDef[] = [
   { id: 'tailor', name: 'Tailor', blurb: 'Makes coats from cloth or leather. A coat lasts 40 days and softens winter cold.', cost: { wood: 16, fine: 6 }, w: 2, h: 1, slots: 2, job: 'crafting', recipes: [rx({ cloth: 2 }, 1, 'coats', 3), rx({ leather: 2 }, 1, 'coats', 3)], wall: 0xc0aa8a, roof: 0x705c8a, height: 0.9, draftable: true },
   // research and the finale (never drafted)
   { id: 'desk', name: 'Research desk', blurb: 'A wobbly table and borrowed books. Research happens here.', cost: { wood: 8 }, w: 1, h: 1, slots: 1, job: 'studying', wall: 0x7a5a3a, roof: 0x5a6f8a, height: 0.45 },
-  { id: 'hall', name: 'The Crown\u2019s Hall', blurb: 'Makes Mumblewood a town. Built in three stages, only by settlers at mood 55+.', cost: { fine: 30 }, w: 3, h: 3, slots: 0, beauty: 6, moodGate: 55,
-    stages: [{ label: 'Foundations and walls', cost: { fine: 30 }, work: 24 }, { label: 'Feeding the masons', cost: { feastMeal: FINALE_COLONISTS }, work: 16 }, { label: 'Topping out', cost: { feastDrink: FINALE_COLONISTS }, work: 10 }],
+  { id: 'hall', name: 'The Crown\u2019s Hall', blurb: 'Makes Mumblewood a town. Built in three stages, only by settlers at mood 45+.', cost: { fine: 20 }, w: 3, h: 3, slots: 0, beauty: 6, moodGate: 45,
+    stages: [{ label: 'Foundations and walls', cost: { fine: 20 }, work: 16 }, { label: 'Feeding the masons', cost: { feastMeal: FINALE_COLONISTS }, work: 10 }, { label: 'Topping out', cost: { feastDrink: FINALE_COLONISTS }, work: 8 }],
     wall: 0xc8b48a, roof: 0x8a3a3a, height: 1.4 },
-  { id: 'pavilion', name: 'Feast pavilion', blurb: 'Raised for the founders’ feast. Stock its larder with a quality meal and drink for every guest. Nothing in it spoils.', cost: { fine: 30 }, w: 3, h: 2, slots: 0, beauty: 3, feastSeats: 24,
-    stages: [{ label: 'Raising the marquee', cost: { fine: 30 }, work: 24 }, { label: 'Stocking the larder', cost: { feastMeal: FINALE_COLONISTS, feastDrink: FINALE_COLONISTS }, work: 8 }],
+  { id: 'pavilion', name: 'Feast pavilion', blurb: 'Raised for the founders’ feast. Stock its larder with a good meal and a quality drink for every guest. Nothing in it spoils.', cost: { fine: 20 }, w: 3, h: 2, slots: 0, beauty: 3, feastSeats: 24,
+    stages: [{ label: 'Raising the marquee', cost: { fine: 20 }, work: 16 }, { label: 'Stocking the larder', cost: { feastMeal: FINALE_COLONISTS, feastDrink: FINALE_COLONISTS }, work: 8 }],
     wall: 0xe8dcc0, roof: 0xc0443a, height: 1.0 },
 ];
 /** builder-hours of work to finish a building */
@@ -639,24 +639,24 @@ export const RESEARCH_BY_ID: Record<string, ResearchDef> = Object.fromEntries(RE
 // ---------- Charters ----------
 // Each asks for people, a working supply chain and contented settlers at the same time. A "step" is one link in a
 // chain: gathering is one, each processing building another (stew is 2 steps, bread 3).
-const mood = (amount: number): CharterMetric => ({ kind: 'avgMood', amount, hours: 24 });
+const mood = (amount: number): CharterMetric => ({ kind: 'avgMood', amount, hours: 12 });
 const pop = (amount: number): CharterMetric => ({ kind: 'population', amount });
 export const CHARTERS: CharterDef[] = [
   // tier 1: a few more people, kept content, and a 1-2 step chain. Goods count as they're enjoyed (or made), not stored.
-  { id: 'settled', tier: 1, name: 'Settled in', desc: '4 settlers, 20 cooked meals eaten, and average mood 50+.', metric: { kind: 'all', parts: [pop(4), { kind: 'tally', how: 'eaten', resources: MEALS, amount: 20 }, mood(50)] }, helpers: ['dock', 'smokehouse'] },
-  { id: 'woodsmoke', tier: 1, name: 'Woodsmoke', desc: '4 settlers, 15 smoked fish eaten, and average mood 50+.', metric: { kind: 'all', parts: [pop(4), { kind: 'tally', how: 'eaten', resources: ['smokedFish'], amount: 15 }, mood(50)] }, helpers: ['smokehouse', 'dock'] },
-  { id: 'firstplanks', tier: 1, name: 'First planks', desc: '4 settlers, 20 planks, bricks or wicker made, and average mood 50+.', metric: { kind: 'all', parts: [pop(4), { kind: 'tally', how: 'made', resources: CATEGORIES.fine.members, amount: 20 }, mood(50)] }, helpers: ['sawmill', 'kiln', 'claypit', 'carpenter'] },
-  { id: 'rested', tier: 1, name: 'Fed and rested', desc: '4 settlers, everyone in a bed, and a full day where every meal is cooked and eaten at a table.', metric: { kind: 'all', parts: [pop(4), { kind: 'everyoneBed' }, { kind: 'allTable', hours: 24, cooked: true }] }, helpers: ['cottage', 'dock', 'smokehouse'] },
+  { id: 'settled', tier: 1, name: 'Settled in', desc: '4 settlers, 10 cooked meals eaten, and average mood 45+.', metric: { kind: 'all', parts: [pop(4), { kind: 'tally', how: 'eaten', resources: MEALS, amount: 10 }, mood(45)] }, helpers: ['dock', 'smokehouse'] },
+  { id: 'woodsmoke', tier: 1, name: 'Woodsmoke', desc: '4 settlers, 8 smoked fish eaten, and average mood 45+.', metric: { kind: 'all', parts: [pop(4), { kind: 'tally', how: 'eaten', resources: ['smokedFish'], amount: 8 }, mood(45)] }, helpers: ['smokehouse', 'dock'] },
+  { id: 'firstplanks', tier: 1, name: 'First planks', desc: '4 settlers, 15 planks, bricks or wicker made, and average mood 45+.', metric: { kind: 'all', parts: [pop(4), { kind: 'tally', how: 'made', resources: CATEGORIES.fine.members, amount: 15 }, mood(45)] }, helpers: ['sawmill', 'kiln', 'claypit', 'carpenter'] },
+  { id: 'rested', tier: 1, name: 'Fed and rested', desc: '4 settlers, everyone in a bed, and half a day where every meal is cooked and eaten at a table.', metric: { kind: 'all', parts: [pop(4), { kind: 'everyoneBed' }, { kind: 'allTable', hours: 12, cooked: true }] }, helpers: ['cottage', 'dock', 'smokehouse'] },
   // tier 2: more people, harder to please, and a 3-step chain or two 2-step chains
-  { id: 'goodtable', tier: 2, name: 'A good table', desc: '6 settlers, 24 good meals or better eaten, and average mood 55+. Bread, fruit pie or hotpot, or anything made from them.', metric: { kind: 'all', parts: [pop(6), { kind: 'tally', how: 'eaten', resources: atLeast(MEALS, 'good'), amount: 24 }, mood(55)] }, helpers: ['bakery', 'cookhouse', 'smokehouse', 'mill'] },
-  { id: 'bread', tier: 2, name: 'Daily bread', desc: '6 settlers, 20 bread eaten, and average mood 55+. Grain or acorns, then flour, then bread.', metric: { kind: 'all', parts: [pop(6), { kind: 'tally', how: 'eaten', resources: ['bread'], amount: 20 }, mood(55)] }, helpers: ['mill', 'cookhouse', 'bakery', 'field'] },
-  { id: 'hotpot', tier: 2, name: 'Something hot', desc: '6 settlers, 20 hotpots eaten, and average mood 55+. Smoked fish or dried mushrooms, simmered with herbs at the cookhouse.', metric: { kind: 'all', parts: [pop(6), { kind: 'tally', how: 'eaten', resources: ['hotpot'], amount: 20 }, mood(55)] }, helpers: ['smokehouse', 'cookhouse', 'dock', 'herbgarden'] },
-  { id: 'roof', tier: 2, name: 'Raise the roof', desc: '6 settlers, 3 cottages, 20 drinks drunk, and average mood 55+.', metric: { kind: 'all', parts: [pop(6), { kind: 'built', def: 'cottage', amount: 3 }, { kind: 'tally', how: 'drunk', resources: CATEGORIES.drink.members, amount: 20 }, mood(55)] }, helpers: ['cottage', 'sawmill', 'brewery', 'ciderpress'] },
-  { id: 'taproom', tier: 2, name: 'The cellar', desc: '6 settlers, 24 drinks drunk, and average mood 55+.', metric: { kind: 'all', parts: [pop(6), { kind: 'tally', how: 'drunk', resources: CATEGORIES.drink.members, amount: 24 }, mood(55)] }, helpers: ['brewery', 'ciderpress', 'tavern', 'field', 'orchard'] },
-  { id: 'hearty', tier: 2, name: 'Hale and hearty', desc: '6 settlers, 12 tonics made, and nobody sick or hurt for a full day.', metric: { kind: 'all', parts: [pop(6), { kind: 'tally', how: 'made', resources: ['tonic'], amount: 12 }, { kind: 'healthy', hours: 24 }] }, helpers: ['apothecary', 'apiary', 'herbgarden'], sites: ['meadow'] },
-  { id: 'menu', tier: 2, name: 'A varied table', desc: '6 settlers, 40 renown at table from 3 kinds of meal, and average mood 55+. Good meals earn 2, quality 4.', metric: { kind: 'all', parts: [pop(6), { kind: 'renown', category: 'meal', kinds: 3, amount: 40 }, mood(55)] }, helpers: ['smokehouse', 'bakery', 'cookhouse', 'supperhouse'] },
-  { id: 'tasting', tier: 2, name: 'Something for everyone', desc: '6 settlers, 30 renown from 3 kinds of drink, and average mood 55+. Drinks earn 1, quality 4.', metric: { kind: 'all', parts: [pop(6), { kind: 'renown', category: 'drink', kinds: 3, amount: 30 }, mood(55)] }, helpers: ['ciderpress', 'stillhouse', 'brewery', 'apothecary'] },
-  // tier 3: the finale; only a happy town can finish it, and it needs quality fare
-  { id: 'hall', tier: 3, name: 'The Crown’s Hall', desc: `Build the Crown’s Hall with ${FINALE_COLONISTS} or more settlers. Three stages: 30 materials, a quality meal each, then a quality drink each. Only settlers at mood 55+ work on it.`, metric: { kind: 'all', parts: [pop(FINALE_COLONISTS), { kind: 'monument', def: 'hall' }] }, helpers: ['pieoven', 'supperhouse', 'stillhouse', 'apothecary'] },
-  { id: 'longtable', tier: 3, name: 'The Long Table', desc: `Raise the feast pavilion with 30 materials, stock a quality meal and drink for every settler (${FINALE_COLONISTS} at least), then hold the feast. Sulkers stay away.`, metric: { kind: 'longTable', pop: FINALE_COLONISTS }, helpers: ['pieoven', 'supperhouse', 'stillhouse', 'apothecary'] },
+  { id: 'goodtable', tier: 2, name: 'A good table', desc: '5 settlers, 12 good meals or better eaten, and average mood 48+. Bread, fruit pie or hotpot, or anything made from them.', metric: { kind: 'all', parts: [pop(5), { kind: 'tally', how: 'eaten', resources: atLeast(MEALS, 'good'), amount: 12 }, mood(48)] }, helpers: ['bakery', 'cookhouse', 'smokehouse', 'mill'] },
+  { id: 'bread', tier: 2, name: 'Daily bread', desc: '5 settlers, 10 bread eaten, and average mood 48+. Grain or acorns, then flour, then bread.', metric: { kind: 'all', parts: [pop(5), { kind: 'tally', how: 'eaten', resources: ['bread'], amount: 10 }, mood(48)] }, helpers: ['mill', 'cookhouse', 'bakery', 'field'] },
+  { id: 'hotpot', tier: 2, name: 'Something hot', desc: '5 settlers, 10 hotpots eaten, and average mood 48+. Smoked fish or dried mushrooms, simmered with herbs at the cookhouse.', metric: { kind: 'all', parts: [pop(5), { kind: 'tally', how: 'eaten', resources: ['hotpot'], amount: 10 }, mood(48)] }, helpers: ['smokehouse', 'cookhouse', 'dock', 'herbgarden'] },
+  { id: 'roof', tier: 2, name: 'Raise the roof', desc: '5 settlers, 2 cottages, 10 drinks drunk, and average mood 48+.', metric: { kind: 'all', parts: [pop(5), { kind: 'built', def: 'cottage', amount: 2 }, { kind: 'tally', how: 'drunk', resources: CATEGORIES.drink.members, amount: 10 }, mood(48)] }, helpers: ['cottage', 'sawmill', 'brewery', 'ciderpress'] },
+  { id: 'taproom', tier: 2, name: 'The cellar', desc: '5 settlers, 12 drinks drunk, and average mood 48+.', metric: { kind: 'all', parts: [pop(5), { kind: 'tally', how: 'drunk', resources: CATEGORIES.drink.members, amount: 12 }, mood(48)] }, helpers: ['brewery', 'ciderpress', 'tavern', 'field', 'orchard'] },
+  { id: 'hearty', tier: 2, name: 'Hale and hearty', desc: '5 settlers, 6 tonics made, and nobody sick or hurt for half a day.', metric: { kind: 'all', parts: [pop(5), { kind: 'tally', how: 'made', resources: ['tonic'], amount: 6 }, { kind: 'healthy', hours: 12 }] }, helpers: ['apothecary', 'apiary', 'herbgarden'], sites: ['meadow'] },
+  { id: 'menu', tier: 2, name: 'A varied table', desc: '5 settlers, 20 renown at table from 2 kinds of meal, and average mood 48+. Good meals earn 2, quality 4.', metric: { kind: 'all', parts: [pop(5), { kind: 'renown', category: 'meal', kinds: 2, amount: 20 }, mood(48)] }, helpers: ['smokehouse', 'bakery', 'cookhouse', 'supperhouse'] },
+  { id: 'tasting', tier: 2, name: 'Something for everyone', desc: '5 settlers, 15 renown from 2 kinds of drink, and average mood 48+. Drinks earn 1, quality 4.', metric: { kind: 'all', parts: [pop(5), { kind: 'renown', category: 'drink', kinds: 2, amount: 15 }, mood(48)] }, helpers: ['ciderpress', 'stillhouse', 'brewery', 'apothecary'] },
+  // tier 3: the finale; only a happy town can finish it: a good meal and a quality drink for everyone
+  { id: 'hall', tier: 3, name: 'The Crown’s Hall', desc: `Build the Crown’s Hall with ${FINALE_COLONISTS} or more settlers. Three stages: 20 materials, a good meal each, then a quality drink each. Only settlers at mood 45+ work on it.`, metric: { kind: 'all', parts: [pop(FINALE_COLONISTS), { kind: 'monument', def: 'hall' }] }, helpers: ['stillhouse', 'apothecary', 'cookhouse', 'bakery'] },
+  { id: 'longtable', tier: 3, name: 'The Long Table', desc: `Raise the feast pavilion with 20 materials, stock a good meal and a quality drink for every settler (${FINALE_COLONISTS} at least), then hold the feast. Sulkers stay away.`, metric: { kind: 'longTable', pop: FINALE_COLONISTS }, helpers: ['stillhouse', 'apothecary', 'cookhouse', 'bakery'] },
 ];

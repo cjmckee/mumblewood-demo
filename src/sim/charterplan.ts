@@ -123,7 +123,7 @@ function preview(w: World, m: CharterMetric): ConditionPreview[] {
     }
     case 'longTable': return [
       { text: plural(m.pop, 'settler') + ' at one feast', have: `${pop} now`, met: pop >= m.pop },
-      { text: 'a quality meal each', have: '', met: false, route: asRoute(routeAny(w, FEAST_MEALS)) },
+      { text: 'a good meal each', have: '', met: false, route: asRoute(routeAny(w, FEAST_MEALS)) },
       { text: 'a refined drink each', have: '', met: false, route: asRoute(routeAny(w, FEAST_DRINKS)) },
     ];
     case 'all': return m.parts.flatMap(p => preview(w, p));

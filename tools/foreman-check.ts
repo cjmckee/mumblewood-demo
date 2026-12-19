@@ -64,7 +64,8 @@ const hours = (w: World, n: number) => { for (let h = 0; h < n; h++) for (let t 
   for (let h = 0; h < 24 * 4 && !looked; h++) for (let t = 0; t < TICKS_PER_HOUR; t++) {
     tick(w);
     if (w.decisions[0]?.kind === 'charter') { autoDecide(w); ok(!!w.foremanDue, 'picking a charter makes the foreman due'); tick(w); for (let k = 0; k < TICKS_PER_HOUR && w.foremanDue; k++) tick(w); looked = !w.foremanDue; break; }
-    if (w.decisions.length) autoDecide(w);
+    // answer what comes before the charter one card at a time, so the charter card is caught when it's first
+    while (w.decisions.length && (w.decisions[0].kind as string) !== 'charter') apply(w, { type: 'resolve', option: 0 });
   }
   ok(looked, 'and it has looked by the next hour');
 }
