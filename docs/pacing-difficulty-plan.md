@@ -20,6 +20,8 @@ unless noted, runs stopped at day 60. With 30 runs, a win rate of 77% is good to
 - **The flu is now a decision** (§10.5): a card before each outbreak. Wins rise for every type, most for careful
   play (expert 59% → 68%, novice 32% → 35%), deaths fall by half or more, and the flu no longer swings the expert's
   runs.
+- **A lost run now says why** (§10.6): the end screen and the patience panel show where the Crown's patience went
+  and how long each charter took.
 
 ## Update 2: players as levers, and a correction (December 19, overnight)
 
@@ -609,7 +611,7 @@ lead over the others offered with it, before and after lightening five of them:
 
 ### 9.6 What's next
 
-Superseded by §10.6.
+Superseded by §10.7.
 
 ## 10. Update 3: noise, standings on 360 maps, and what decides a run
 
@@ -709,9 +711,24 @@ On 360 maps, paired by map, against the same types before the card (day 45):
 - **The game got easier overall,** which moves the standings toward the §5.5 bands. The clock can take some of that
   back when it's retuned.
 
-### 10.6 What's next (replaces §9.6)
+### 10.6 The run's account
 
-1. **Show causes:** patience drain reasons on the meter, mood causes, and an end-of-run account.
+The sim now notes every change to the Crown's patience by cause (days passing, deaths, departures, charters given
+up, charter progress, charters finished) and logs each charter's days and how it ended (`runAccount` in
+`src/sim/world.ts`; the ledger adds up exactly to the meter, `tools/account-check.ts`). Runs are unchanged.
+
+- **The patience panel** shows "So far this run" under the rules: where patience went, and each charter's days, the
+  open one included.
+- **A lost run's end screen** opens with a line on why ("The cellar was 4 days in and not done. First planks had
+  taken 7 days."; losing settlers is named when it cost 10 or more), then the same account.
+
+That's the first half of showing causes. Mood's causes are already on each settler's sheet; a colony-wide line on
+what is pulling mood down is still to do.
+
+### 10.7 What's next (replaces §9.6)
+
+1. **Show the rest of the causes:** a colony-wide line on what's pulling mood down, since low mood by day 15 is the
+   clearest sign of a lost run.
 2. **Give other run-swinging moments the same treatment:** `what-decides` after the card shows no other event with
    a clear swing for the expert, so look next at the state that separates runs by day 15 (mood, a stalled build).
 3. **Speed up a slow first charter:** First planks still open at day 10 is the clearest early loss signal.

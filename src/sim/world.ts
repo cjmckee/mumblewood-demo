@@ -231,6 +231,10 @@ export interface World {
   patience?: number;
   /** thirds of the open charter's progress already rewarded with patience */
   patienceThirds?: number;
+  /** where the Crown's patience went and came from this run, for the end-of-run account (runAccount) */
+  patienceLedger?: Partial<Record<PatienceCause, number>>;
+  /** each charter closed this run: how many days it was open and how it ended */
+  charterLog?: { id: string; days: number; outcome: 'done' | 'abandoned' }[];
   /** charters abandoned this run; an abandoned charter isn't offered again */
   abandoned?: string[];
   strain: number; nextEventHour: number;
@@ -1016,7 +1020,30 @@ export function patienceDaysLeft(w: World): number | null {
   for (; left > 0 && h < 24 * 99; h++) left -= p.drain * tier * (p.ramp > 0 ? 1 + Math.max(0, (w.hour + h) / 24 - 1) / p.ramp : 1) / 24;
   return h / 24;
 }
-function spendPatience(w: World, n: number) { if (w.patience != null && n > 0) w.patience = Math.max(0, w.patience - n); }
+export type PatienceCause = 'waiting' | 'death' | 'left' | 'abandon' | 'third' | 'charter';
+/** change the Crown's patience (kept within 0–100) and note what moved it */
+function movePatience(w: World, n: number, cause: PatienceCause) {
+  if (w.patience == null) return;
+  const before = w.patience;
+  w.patience = Math.max(0, Math.min(100, w.patience + n));
+  const l = (w.patienceLedger ??= {});
+  l[cause] = (l[cause] ?? 0) + (w.patience - before);
+}
+function spendPatience(w: World, n: number, cause: PatienceCause) { if (n > 0) movePatience(w, -n, cause); }
+/** a charter closes: note how long it was open */
+function logCharter(w: World, id: string, outcome: 'done' | 'abandoned') { (w.charterLog ??= []).push({ id, days: +(w.charterHours / 24).toFixed(1), outcome }); }
+
+/**
+ * The end-of-run account: where the Crown's patience went and came from, how long each charter took (the open one
+ * too), and the charter that took longest. Shown when a run ends and in the patience panel, so a lost run says why.
+ */
+export function runAccount(w: World) {
+  const l = w.patienceLedger ?? {};
+  const flows = (Object.entries(l) as [PatienceCause, number][]).filter(([, v]) => Math.abs(v) >= 0.5).map(([cause, v]) => ({ cause, value: Math.round(v) }));
+  const charters = [...(w.charterLog ?? []), ...(w.charter ? [{ id: w.charter, days: +(w.charterHours / 24).toFixed(1), outcome: 'open' as const }] : [])];
+  const longest = charters.length ? charters.reduce((a, b) => (b.days > a.days ? b : a)) : null;
+  return { flows, charters, longest };
+}
 /** whether the open charter can be abandoned now: one is open, and the Crown would still be patient afterwards */
 export function canAbandon(w: World): string | null {
   if (w.status !== 'playing') return 'The run is over.';
@@ -1465,7 +1492,8 @@ function applyCommand(w: World, cmd: Command): string | null {
       const why = canAbandon(w); if (why) return why;
       const c = charterDef(w.charter)!;
       (w.abandoned ??= []).push(c.id);
-      spendPatience(w, START.patience.abandon);
+      spendPatience(w, START.patience.abandon, 'abandon');
+      logCharter(w, c.id, 'abandoned');
       w.charter = null; w.tally = freshTally(); w.moodLog = []; w.charterHolds = [];
       if (w.feast) w.feast = undefined;
       addLog(w, `The colony gives up on ${c.name}. The Crown sends a sigh by return of post, and another list.`, 'bad');
@@ -3135,7 +3163,7 @@ function hourly(w: World) {
   // strain builds up with the colony's size and the run's length, faster when people's needs go unmet and slower when
   // they're met; relief (charters) brings it back down
   w.strain += strainPerDay(w) / 24;
-  if (w.patience != null && w.status === 'playing') w.patience = Math.max(0, w.patience - patiencePerDay(w) / 24);
+  if (w.patience != null && w.status === 'playing') movePatience(w, -patiencePerDay(w) / 24, 'waiting');
   if (w.charter) w.charterHours++;
   void sc; void d; void pop;
 
@@ -3241,7 +3269,7 @@ function die(w: World, c: Colonist, cause: string) {
   c.clinicRequestedAt=bedridden(c)?w.hour:undefined;
   dropTask(w, c);
   const e = w.errands.find(x => x.assignee === c.id); if (e) e.assignee = null;
-  c.left = true; c.died = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; c.errand = null; w.stats.deaths++; w.lastLoss = w.hour; spendPatience(w, START.patience.death);
+  c.left = true; c.died = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; c.errand = null; w.stats.deaths++; w.lastLoss = w.hour; spendPatience(w, START.patience.death, 'death');
   addLog(w, `${c.name} has died of ${cause}. ${pick(w, EULOGIES)}`, 'bad');
   const p = colonistById(w, c.partner);
   if (p) { p.partner = null; addMemory(w, p, 'widowed', `${first(c)} died`, -20, 96); }
@@ -3352,7 +3380,7 @@ function startBreak(w: World, c: Colonist) {
 
 function leave(w: World, c: Colonist, carted = false) {
   dropTask(w, c);
-  c.left = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; w.stats.departures++; w.lastLoss = w.hour; spendPatience(w, START.patience.left);
+  c.left = true; c.job = null; c.trade = null; c.meal = null; c.illness = null; w.stats.departures++; w.lastLoss = w.hour; spendPatience(w, START.patience.left, 'left');
   const e = w.errands.find(x => x.assignee === c.id); if (e) e.assignee = null;
   c.errand = null;
   if (!carted) addLog(w, `${c.name} packed a sack and wandered off into the woods, muttering.`, 'bad');
@@ -3692,11 +3720,12 @@ function checkCharter(w: World) {
   // the Crown's patience: each third of the way there wins back a little of it
   if (w.patience != null && v.target > 0) {
     const thirds = Math.min(2, Math.floor(3 * workProgress(w)));
-    while ((w.patienceThirds ?? 0) < thirds) { w.patienceThirds = (w.patienceThirds ?? 0) + 1; w.patience = Math.min(100, w.patience + START.patience.third); }
+    while ((w.patienceThirds ?? 0) < thirds) { w.patienceThirds = (w.patienceThirds ?? 0) + 1; movePatience(w, START.patience.third, 'third'); }
   }
   if (v.value < v.target) return;
+  logCharter(w, c.id, 'done');
   w.chartersDone.push(c.id); w.charter = null;
-  if (w.patience != null) w.patience = Math.min(100, w.patience + START.patience.charter);
+  movePatience(w, START.patience.charter, 'charter');
   // the next stage's newcomers are spread across it: its first recruit offer comes a full interval after this
   w.lastRecruitDay = day(w);
   addLog(w, `Charter complete: ${c.name}! The Crown sends a stiffly worded note of approval.`, 'good');

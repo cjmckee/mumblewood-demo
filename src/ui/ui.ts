@@ -8,7 +8,7 @@ import {
   costOf, researchLeft, researchStillNeeds, desks, feastCheck, mealTotal, drinkTotal,
   strainPerDay, footprint, standingOf, yieldIn, BREAKING, GRUMBLE, breakPoint, breakKindFor, inspired, STANDINGS, NeedKey, winterFuelPerDay,
   sellPrice, renownOf, pavilionOf, larderOf, FEAST_MEALS, charterCounted, charterRequirements, basicsDone, researchOpen, edibleTotal, storePrio, colonyName, nameFrom, NAME_MAX, wantMet, wantPenalty, wantSupported, wantGap, tradeOf, TRADE_DEFS, workPrio, hasWork,
-  comfortsOf, draftSteps, patiencePerDay, patienceDaysLeft, canAbandon,
+  comfortsOf, draftSteps, patiencePerDay, patienceDaysLeft, canAbandon, runAccount,
 } from '../sim/world';
 import { charterPreview, metricRoutes, Route, draftLeadsTo, finalePlan } from '../sim/charterplan';
 import { START, SEASONS, Season } from '../sim/scenario';
@@ -909,6 +909,7 @@ export class UI {
           <li><span>A settler leaves</span><b>−${p.left}</b></li>
           <li><span>A charter abandoned</span><b>−${p.abandon}</b></li>
         </ul>
+        ${accountList(w, 'So far this run')}
         ${ch ? `<p class="hint">Stuck on ${esc(ch.name)}? Give it up and the Crown sends a different charter of the same rank. Progress on this one is lost.</p>
         <button type="button" class="ghost${this.abandonArm ? ' danger' : ''}" data-act="abandon"${why ? ` disabled title="${esc(why)}"` : ''}>${why ? esc(why) : this.abandonArm ? `Tap again: −${p.abandon} patience` : `Abandon ${esc(ch.name)}`}</button>` : ''}`;
     } else if (this.help === 'loss') {
@@ -1607,7 +1608,7 @@ export class UI {
     return `<div class="card-wrap end ${won ? 'won' : 'lost'}"><p class="eyebrow">${won ? 'Victory' : recalled ? `${esc(colonyName(w))} recalled` : `${esc(colonyName(w))} collapsed`}</p>
       <h2>${won ? `${esc(colonyName(w))} is a town` : recalled ? 'The Crown has run out of patience' : 'The kettle remains'}</h2>
       <p class="lede">${won ? 'All three charters complete.' : recalled ? `${w.chartersDone.length ? `${w.chartersDone.length} of 3 charters done, but the` : 'The'} Crown wanted results sooner.` : alive(w).length <= START.collapse.minAlive ? 'Too few settlers remain.' : 'Too many settlers were lost.'} You lasted ${day(w)} day${day(w) === 1 ? '' : 's'}.</p>
-      ${!won ? `<p class="terms">${[...w.log].reverse().filter(l=>l.tone === 'bad').slice(0,3).map(l=>esc(l.text)).join('<br>')}</p>` : ''}<dl class="stats"><div><dt>Charters</dt><dd>${w.chartersDone.length} / 3</dd></div><div><dt>Peak population</dt><dd>${s.peakPop}</dd></div>
+      ${!won ? `${accountVerdict(w)}${accountList(w, 'Where the Crown\u2019s patience went')}<p class="terms">${[...w.log].reverse().filter(l=>l.tone === 'bad').slice(0,3).map(l=>esc(l.text)).join('<br>')}</p>` : ''}<dl class="stats"><div><dt>Charters</dt><dd>${w.chartersDone.length} / 3</dd></div><div><dt>Peak population</dt><dd>${s.peakPop}</dd></div>
       <div><dt>Couples formed</dt><dd>${s.couples}</dd></div><div><dt>Breakups</dt><dd>${s.breakups}</dd></div>
       <div><dt>Left the colony</dt><dd>${s.departures}</dd></div><div><dt>Died</dt><dd>${s.deaths}</dd></div><div><dt>Meals eaten</dt><dd>${s.mealsEaten}</dd></div>
       <div><dt>Errands done</dt><dd>${s.errands}</dd></div><div><dt>Recoveries</dt><dd>${s.cured}</dd></div></dl>
@@ -1623,6 +1624,31 @@ export class UI {
     const best = wins.length ? Math.min(...wins.map(r => r.day)) : null;
     return `<p class="terms">Your runs: ${runs.length} run${runs.length > 1 ? 's' : ''}, ${wins.length} won${best != null ? `, fastest win on day ${best}` : ''}.</p>`;
   }
+}
+
+const PATIENCE_LABELS: Record<string, string> = { waiting: 'Days passing', death: 'Settlers who died', left: 'Settlers who left', abandon: 'Charters given up', third: 'Charter progress', charter: 'Charters finished' };
+/** the run so far: where the Crown's patience went and came from, and each charter's days (runAccount) */
+function accountList(w: World, heading: string) {
+  if (w.patience == null) return '';
+  const a = runAccount(w);
+  if (!a.flows.length && !a.charters.length) return '';
+  const flows = [...a.flows].sort((x, y) => x.value - y.value).map(f => `<li><span>${PATIENCE_LABELS[f.cause]}</span><b>${f.value > 0 ? '+' : '−'}${Math.abs(f.value)}</b></li>`);
+  const charters = a.charters.map(c => `<li><span>${esc(charterDef(c.id)?.name ?? c.id)}</span><b>${c.days < 1 ? '<1' : Math.round(c.days)} day${Math.round(c.days) === 1 ? '' : 's'}${c.outcome === 'done' ? '' : c.outcome === 'open' ? ', still open' : ', given up'}</b></li>`);
+  return `<p class="hint account-head">${esc(heading)}</p><ul class="thoughts account">${flows.join('')}</ul>${charters.length ? `<p class="hint account-head">Charters</p><ul class="thoughts account">${charters.join('')}</ul>` : ''}`;
+}
+/** one line on a lost run: the charter the Crown waited longest on, and what losing people cost */
+function accountVerdict(w: World) {
+  if (w.patience == null) return '';
+  const a = runAccount(w), gone = -Math.round((w.patienceLedger?.death ?? 0) + (w.patienceLedger?.left ?? 0));
+  const name = (id: string) => esc(charterDef(id)?.name ?? id), days = (d: number) => `${Math.round(d)} day${Math.round(d) === 1 ? '' : 's'}`;
+  const open = a.charters.find(c => c.outcome === 'open'), longest = a.longest;
+  const parts = w.lostTo === 'patience' ? [
+    open ? `${name(open.id)} was ${days(open.days)} in and not done.` : '',
+    longest && longest !== open && (!open || longest.days > open.days) ? `${name(longest.id)} had taken ${days(longest.days)}.` : '',
+  ] : [];
+  if (gone >= 10) parts.push(`Losing settlers cost ${gone} patience.`);
+  parts.splice(0, parts.length, ...parts.filter(Boolean));
+  return parts.length ? `<p class="lede account-verdict">${parts.join(' ')}</p>` : '';
 }
 
 function storeLabel(b: Building) {
