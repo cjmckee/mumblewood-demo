@@ -45,7 +45,29 @@ export interface Persona {
   abandonAfter?: number;
   /** per kind of choice ('charter', 'blueprint', 'perk'...), the share made carelessly, at random (BOT.blur) */
   blur?: Record<string, number>;
+  /** how charters are weighed, overriding `plan`: 'plan' the whole run (designer knowledge), 'card' what the offer's
+   *  route tiles show (buildings and drafts each still needs), 'progress' only how far along each already is */
+  charter?: 'plan' | 'card' | 'progress';
+  /** how blueprints are weighed, overriding `plan`: 'plan' every route the bot knows, 'card' what the card shows (the
+   *  charter's needs and the route toward the finale), 'old' the card before it showed the finale route */
+  blueprint?: 'plan' | 'card' | 'old';
 }
+
+/**
+ * Player types as a skill per lever (docs/pacing-difficulty-plan.md §9). No playtests exist, so these are stated
+ * assumptions: how often each looks, which levers it plays at all, how much of what the game shows it uses, and how
+ * carelessly it makes each kind of choice. Carelessness is lowest on choices the game marks well (charters,
+ * blueprints) and highest on ones that are hard to judge (events, recruits).
+ */
+const LEVERS = {
+  engaged: { every: 4, maxPlace: 3, charter: 'card', blueprint: 'card', blur: { charter: 0.1, blueprint: 0.1, research: 0.15, perk: 0.15, recruit: 0.25, event: 0.25, trade: 0.25 } },
+  casual: { every: 8, maxPlace: 3, charter: 'progress', blueprint: 'card', blur: { charter: 0.2, blueprint: 0.2, research: 0.3, perk: 0.3, recruit: 0.4, event: 0.4, trade: 0.4 } },
+  novice: { every: 12, maxPlace: 2, charter: 'progress', blueprint: 'card', blur: { charter: 0.35, blueprint: 0.35, research: 0.5, perk: 0.5, recruit: 0.6, event: 0.6, trade: 0.6 } },
+} as const;
+const leverPersona = (id: keyof typeof LEVERS, desc: string, extra: Partial<Persona> = {}): Persona => ({
+  id: `${id}-lv${extra.blueprint === 'old' ? '-oldcard' : ''}`, desc, staffEvery: 0, micro: false, plan: false, noise: 0, build: true, foreman: true,
+  ...LEVERS[id], blur: { ...LEVERS[id].blur }, ...extra,
+});
 
 export const PERSONAS: Persona[] = [
   { id: 'expert', desc: 'the bot as shipped: looks every hour, re-staffs every 3 hours, knows the content', every: 1, staffEvery: 3, micro: true, plan: true, noise: 0, build: true, maxPlace: 1, native: true },
@@ -68,6 +90,13 @@ export const PERSONAS: Persona[] = [
   { id: 'novice-foreman', desc: 'novice (every 12 hours, no planning, half at random), the foreman staffs', every: 12, staffEvery: 0, micro: false, plan: false, noise: 0.5, build: true, maxPlace: 2, foreman: true },
   { id: 'idle-foreman', desc: 'answers cards, never builds; the foreman staffs', every: 24, staffEvery: 0, micro: false, plan: true, noise: 0, build: false, maxPlace: 0, foreman: true },
   { id: 'idle', desc: 'answers every card like the bot but never builds or manages anything', every: 24, staffEvery: 0, micro: false, plan: true, noise: 0, build: false, maxPlace: 0 },
+  // player types as a skill per lever (LEVERS), the foreman staffing; -oldcard: the blueprint card before it showed routes
+  leverPersona('engaged', 'looks every 4 hours, reads every card (charter route tiles, blueprint marks), 10–25% careless'),
+  leverPersona('casual', 'looks every 8 hours, picks charters by how close they are, follows the blueprint marks, 20–40% careless'),
+  leverPersona('novice', 'looks every 12 hours, picks charters by how close they are, follows the blueprint marks, 35–60% careless'),
+  leverPersona('engaged', 'engaged-lv with the old blueprint card', { blueprint: 'old' }),
+  leverPersona('casual', 'casual-lv with the old blueprint card', { blueprint: 'old' }),
+  leverPersona('novice', 'novice-lv with the old blueprint card', { blueprint: 'old' }),
   // decision-value arms: the expert, with one kind of choice made at random
   ...['charter', 'blueprint', 'research', 'perk', 'recruit', 'event'].map((k): Persona => ({ id: `rand-${k}`, desc: `expert, ${k} choices at random`, every: 1, staffEvery: 3, micro: true, plan: true, noise: 0, build: true, maxPlace: 1, native: true, randomize: [k] })),
 ];
@@ -91,8 +120,10 @@ export interface RunResult {
 /** one run of a persona; onHour (for tracing tools) sees the world after each game hour */
 export function play(p0: Persona, seed: number, maxDays: number, onHour?: (w: World) => void): RunResult {
   const p: Persona = { ...p0, ...KNOBS.p };
-  Object.assign(BOT, { blur: p.blur ?? {}, staff: true, foodRules: true, storage: true, recipes: true, winPlan: true, finaleRoutes: true, effortPick: true, randomize: p.randomize ?? [], abandonAfter: KNOBS.abandon ?? p.abandonAfter ?? 0 });
+  Object.assign(BOT, { blur: p.blur ?? {}, charterPlan: true, staff: true, foodRules: true, storage: true, recipes: true, winPlan: true, finaleRoutes: true, effortPick: true, randomize: p.randomize ?? [], abandonAfter: KNOBS.abandon ?? p.abandonAfter ?? 0 });
   if (!p.plan) Object.assign(BOT, { winPlan: false, finaleRoutes: false, effortPick: false });
+  if (p.charter) Object.assign(BOT, { effortPick: p.charter !== 'progress', charterPlan: p.charter === 'plan' });
+  if (p.blueprint) Object.assign(BOT, { winPlan: p.blueprint !== 'old', finaleRoutes: p.blueprint === 'plan' });
   if (KNOBS.bot) Object.assign(BOT, KNOBS.bot);
   COMMANDS.n = 0; COMMANDS.byType = {};
   const w: World = createWorld(seed);

@@ -34,6 +34,9 @@ STRAIN_K=0.05 RECRUIT_EXTRA=2 npx tsx tools/pacing.ts 50   # pacing takes experi
 npx tsx tools/trace.ts 1000 40   # day-by-day trace of one run (LOG=1 adds the log)
 npx tsx tools/personas.ts 30 45   # the bot held back like people are (cadence, staffing, knowledge, off-picks): win, loss, recalled, stall, pace, cards, real minutes per persona
 KNOBS='{"start":{"patience":{"drain":5}}}' npx tsx tools/personas.ts 20 45 engaged-foreman   # what-ifs: any scenario setting (start), recruitEvery, tally, finale 'quality', abandon
+npx tsx tools/personas.ts 60 45 expert-foreman,engaged-lv,casual-lv,novice-lv   # player types as a skill per lever (plan §9)
+KNOBS='{"p":{"every":1}}' npx tsx tools/personas.ts 30 45 engaged-lv   # one lever changed: p overrides persona settings, bot the bot's
+npx tsx tools/option-value.ts event 40 10   # what each answer is worth: copy the world at every card, play each answer on, compare (event, research, recruit)
 npx tsx tools/patience-check.ts  # the Crown's patience (drain, refills, costs, recall) and abandoning a charter (swap offer, no free draft)
 npx tsx tools/playlog.ts metrics logs.json   # a player's play log (__game.downloadPlaylogs() in the browser): replay it and place it among the personas
 npx tsx tools/finale-check.ts   # forced checks: the small start, research, charter timing, strain, the Crown's Hall and the Long Table

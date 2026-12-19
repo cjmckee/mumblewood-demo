@@ -834,7 +834,7 @@ export function charterChain(w: World): string[] {
  * Experiment switches for the balance tools. `advisor` makes the bot play from what's on screen (the complaint
  * panel) instead of its own rules; it's off by default because, so far, it plays worse (see the project doc).
  */
-export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, off: [] as string[], skip: [] as string[] };
+export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, charterPlan: true, eventValues: true, off: [] as string[], skip: [] as string[] };
 
 // ---------- Explaining the bot ----------
 /** the open charter's best work progress so far, and the hour it last grew, per world */
@@ -935,7 +935,7 @@ export function autoDecide(w: World, style: 'greedy' | 'random' = 'greedy', rand
       const scoreParts = (id: string): Record<string, number> => {
         const parts = BOT.effortPick ? charterEffort(w, id) : { 'progress already (×−3)': -progressIf(w, id) * 3 };
         // a tier-2 charter whose buildings the finale reuses: the drafts the whole win still needs after picking it
-        if (BOT.winPlan && d.tier === 2) parts['drafts left to win'] = winPlan(w, id).need.length;
+        if (BOT.winPlan && BOT.charterPlan && d.tier === 2) parts['drafts left to win'] = winPlan(w, id).need.length;
         return parts;
       };
       const score = (id: string) => sumParts(scoreParts(id));
@@ -1022,7 +1022,7 @@ export function autoDecide(w: World, style: 'greedy' | 'random' = 'greedy', rand
       }
     } else if (d.kind === 'event') {
       const ev = EVENTS.find(e => e.id === d.eventId)!;
-      option = canPay(w, ev.options[0].effect) ? 0 : 1;
+      option = BOT.eventValues && SECOND_BETTER[ev.id]?.(w) ? 1 : canPay(w, ev.options[0].effect) ? 0 : 1;
       option = EVENT_EXPERIMENT.choose?.(w, d.eventId) ?? option;
       if (TRACE.on) note(w, { kind: 'decision', title: `Event: ${ev.title}`, chosen: ev.options[option].label, lines: [`can pay for "${ev.options[0].label}": ${option === 0 ? 'yes' : 'no'}`] });
     }
@@ -1128,6 +1128,14 @@ function perkParts(w: World, id: string): Record<string, number> {
   return p;
 }
 
+/**
+ * Events whose second answer measures better (tools/option-value.ts: each answer played ten days on). In a short run
+ * food is scarce and gold cheap: slip the inspector gold rather than meals, let the blight run rather than burn the
+ * crop, and a couple of days' mood beats a little gold or fish.
+ */
+const SECOND_BETTER: Record<string, (w: World) => boolean> = {
+  inspector: w => w.gold >= 25, blight: () => true, purse: () => true, frogs: () => true,
+};
 function canPay(w: World, effect: string) {
   const food = rawStock(w) + mealTotal(w);
   switch (effect) {

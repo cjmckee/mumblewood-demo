@@ -394,6 +394,107 @@ matter, which supports cutting them further.
 - **The finale's fare.** Good meals and quality drinks are the base. `KNOBS='{"finale":"quality"}'` measures the old
   quality-meal finale as a harder level.
 
+## 9. Players as a skill per lever
+
+There are no playtests to calibrate against, so the player types are stated assumptions, built the way you suggested:
+a person's skill is how well they play each of the game's levers, and win rate follows from that. Each type
+(`tools/personas.ts`, the `-lv` personas) sets one skill per lever:
+
+| Lever | Expert | Engaged | Casual | Novice |
+| --- | --- | --- | --- | --- |
+| Attention: game hours between looks (builds placed per look) | 1 (1) | 4 (3) | 8 (3) | 12 (2) |
+| Charter pick | plans the whole run | reads the offer's route tiles | how close each already is | how close each already is |
+| Blueprint pick | every route the bot knows | what the card shows | what the card shows | what the card shows |
+| Careless picks: charter, blueprint | 0% | 10% | 20% | 35% |
+| Careless picks: research, cornerstone | 0% | 15% | 30% | 50% |
+| Careless picks: recruits, events, caravan | 0% | 25% | 40% | 60% |
+| Food rules and storage | managed hourly | left at defaults | left at defaults | left at defaults |
+| Staffing and recipes | the foreman | the foreman | the foreman | the foreman |
+
+The reasoning behind the numbers:
+
+- **Attention** is the biggest difference between people and the bot. A keen player checks in about every 15 seconds
+  at 1x (4 game hours); a distracted one every half minute or more.
+- **Using what the game shows.** A person can only use information on screen. So each type's knowledge is defined as
+  what the UI shows: the charter offer's route tiles, and the blueprint card's marks (§9.2). Improving the UI
+  legitimately raises what these types can do. That's the point of the measuring stick.
+- **Carelessness is lowest where the game explains the choice well** (charters and blueprints have route tiles and
+  marks) and highest where it's hard to judge (an event's knock-on effects, a recruit's traits, caravan prices).
+
+### 9.1 What each lever is worth
+
+The engaged type with one lever at a time played at its best or its worst (30 seeds, day 45). The progress score is
+charters finished plus the open charter's share done, averaged at day 30 (a win counts 3). It moves more smoothly
+than win rate, which at 30 seeds is only good to about ±9 points.
+
+| Lever (engaged type, one changed) | Win | Progress, day 30 |
+| --- | ---: | ---: |
+| As defined | 50% | 2.03 |
+| Blueprints at random | 13% | 1.43 |
+| Blueprints with every route the bot knows, no slips | 37% | 1.80 |
+| Charters at random | 40% | 1.77 |
+| Charters planned for the whole run, no slips | 50% | 2.20 |
+| Looks every hour | 50% | 2.18 |
+| Looks every 12 hours | 43% | 2.08 |
+| Food rules and storage managed | 53% | 2.19 |
+| Caravan at random | 37% | 2.02 |
+| Cornerstones at random | 37% | 2.19 |
+| **Research at random** | **60%** | **2.31** |
+| **Events at random** | **70%** | **2.38** |
+| Recruits at random | 50% | 2.31 |
+| No foreman and never staffing | 0% | 0.77 |
+
+- **Staffing is the lever that decides everything,** and the foreman plays it for everyone now.
+- **Blueprints are the biggest lever left to the player:** random picks cost 37 points. Charters are next. These are
+  the decisions the game should put front and centre, and it does: they're the cards with route tiles and marks.
+- **Attention matters less than expected** once the foreman staffs: every 12 hours costs only about 7 points.
+- **The bot played research and events worse than random,** so for those levers it wasn't a measuring stick at all.
+  §9.3 measures the right answers for events. Research is still open.
+- Using every route the bot knows did worse for blueprints than using what the card shows. Without the expert's build
+  order to go with them, the finale routes pull drafts away from the charter at hand.
+
+### 9.2 The blueprint card now shows routes
+
+Each blueprint option now says what it leads to:
+
+- **"◆ The charter needs it: 10 bread eaten"** when the charter's cheapest route waits on drafting it.
+- **"★ Toward the finale: fish pie and cordial"** when it's on the fewest drafts to the finale's good meal and quality
+  drink (counting the rank-2 charter's needs). The bot drafts toward the same plan (`finalePlan` in
+  `src/sim/charterplan.ts`, shared by the card and the bot).
+- "◆ Helps the charter" stays for the charter's other buildings.
+
+With the card, the human-like types use the finale plan; with the old card they can't (60 seeds, day 45):
+
+| Type | Win (new card / old) | Charter 2 day (new / old) | Still going at day 45 (new / old) | Progress, day 15 (new / old) |
+| --- | --- | --- | --- | --- |
+| engaged | 47% / 45% | 19.6 / 20.3 | 10% / 17% | 1.22 / 1.15 |
+| casual | 32% / 32% | 19.8 / 23.8 | 8% / 8% | 1.13 / 1.08 |
+| novice | 27% / 22% | 18.8 / 21.8 | 5% / 12% | 1.09 / 1.05 |
+
+Charter 2 comes 1–4 days sooner and fewer runs stall. Win-rate changes are within the noise.
+
+### 9.3 What each answer is worth, measured
+
+`tools/option-value.ts` measures a card kind directly. At every card of that kind, it copies the world, takes each
+answer, plays ten days on with the expert bot, and compares progress (40 runs).
+
+- **Events.** The bot always took the first answer when it could pay. Most events agree, but four measure the other
+  way: slip the inspector gold rather than 15 meals (+0.17), let the blight run rather than burn the crop (+0.11),
+  leave the purse (+0.10), and stay indoors from the frogs (+0.04). In a short run food is scarce and gold is cheap.
+  Several events have an answer that's best more than 80% of the time (pay the levy 91%, take the deserter in 82%,
+  pay the toll 84%). These aren't really decisions: candidates to cut or rebalance.
+- **Research: measured, but not adopted.** Over ten days, warehousing, the mess hall and gardening measure negative
+  against the other options (−0.06, −0.02, −0.05). Joinery (+0.06), smoking, malting and crop rotation (about +0.03
+  each) measure positive. But the bot put on that measured order did worse (83% → 67% expert wins, 12 seeds): skipping
+  the mess hall's tables and the storehouse costs more than ten days can show. **The tool undervalues infrastructure,
+  so trust it for cards whose effects are short (events), not for research.** Research at random also beat the bot's
+  order in the lever table; why is still open. (The expert's commands per day also fell from 25 to 4 on that order:
+  most of the expert's commands are storage-filter changes for the storehouse, so commands per day partly measures
+  storage micro, not player effort.)
+- **Recruits.** No pick measures better than another, and sending everyone away is about as good (+0.02, within
+  noise). The recruit choice doesn't matter yet: traits and wants don't move outcomes in a short run. That makes it a
+  card to cut or make sharper.
+
 ## Caveats
 
 - The personas aren't calibrated yet; their settings are guesses until play logs come in. Their *ordering* and the size
