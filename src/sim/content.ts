@@ -175,6 +175,8 @@ export type InputKey = ResourceId | Group;
 export const isCategory = (k: string): k is Category => k in CATEGORIES;
 export const isGroup = (k: string): k is Group => k in CATEGORIES || !!SLOTS[k];
 export const membersOf = (k: InputKey): ResourceId[] => (isCategory(k) ? CATEGORIES[k].members : SLOTS[k]?.members ?? [k as ResourceId]);
+/** a is made from b (hippocras from ale, the harvest supper from hotpot): serving one uses up the other */
+export const madeFrom = (a: ResourceId, b: ResourceId) => BUILDINGS.some(d => (d.recipes ?? []).some(r => r.output === a && (Object.keys(r.inputs) as InputKey[]).some(k => membersOf(k).includes(b))));
 export const inputName = (k: InputKey) => (isCategory(k) ? CATEGORIES[k].name : SLOTS[k]?.name ?? RESOURCES.find(r => r.id === k)!.name.toLowerCase());
 
 /** output units per worker-hour at work speed 1, for a ★★★ recipe */
@@ -432,7 +434,9 @@ export type CharterMetric =
   // goods enjoyed (eaten, drunk at the tavern or a party, used by the doctor) or made since the charter was picked
   | { kind: 'tally'; how: TallyHow; resources: ResourceId[]; amount: number }
   // renown from meals or drinks enjoyed since the charter was picked, by tier, from at least `kinds` kinds
-  | { kind: 'renown'; category: 'meal' | 'drink'; kinds: number; amount: number };
+  /** min: how much of each kind has to count for it to count as a kind (RENOWN_KIND_MIN when missing); how: what counts,
+   *  eaten or drunk (the default) or made here */
+  | { kind: 'renown'; category: 'meal' | 'drink'; kinds: number; amount: number; min?: number; how?: 'made' };
 export type TallyHow = 'eaten' | 'drunk' | 'made' | 'used';
 
 export interface CharterDef {
@@ -660,8 +664,8 @@ export const CHARTERS: CharterDef[] = [
   { id: 'roof', tier: 2, name: 'Raise the roof', desc: '5 settlers, 2 cottages, 6 drinks drunk, and average mood 48+.', metric: { kind: 'all', parts: [pop(5), { kind: 'built', def: 'cottage', amount: 2 }, { kind: 'tally', how: 'drunk', resources: CATEGORIES.drink.members, amount: 6 }, mood(48)] }, helpers: ['cottage', 'sawmill', 'brewery', 'ciderpress'] },
   { id: 'taproom', tier: 2, name: 'The cellar', desc: '5 settlers, 8 drinks drunk, and average mood 48+.', metric: { kind: 'all', parts: [pop(5), { kind: 'tally', how: 'drunk', resources: CATEGORIES.drink.members, amount: 8 }, mood(48)] }, helpers: ['brewery', 'ciderpress', 'tavern', 'field', 'orchard'] },
   { id: 'hearty', tier: 2, name: 'Hale and hearty', desc: '5 settlers, 6 tonics made, and nobody sick or hurt for half a day.', metric: { kind: 'all', parts: [pop(5), { kind: 'tally', how: 'made', resources: ['tonic'], amount: 6 }, { kind: 'healthy', hours: 12 }] }, helpers: ['apothecary', 'apiary', 'herbgarden'], sites: ['meadow'] },
-  { id: 'menu', tier: 2, name: 'A varied table', desc: '5 settlers, 12 renown at table from 2 kinds of meal, and average mood 48+. Good meals earn 2, quality 4.', metric: { kind: 'all', parts: [pop(5), { kind: 'renown', category: 'meal', kinds: 2, amount: 12 }, mood(48)] }, helpers: ['smokehouse', 'bakery', 'cookhouse', 'supperhouse'] },
-  { id: 'tasting', tier: 2, name: 'Something for everyone', desc: '5 settlers, 10 renown from 2 kinds of drink, and average mood 48+. Drinks earn 1, quality 4.', metric: { kind: 'all', parts: [pop(5), { kind: 'renown', category: 'drink', kinds: 2, amount: 10 }, mood(48)] }, helpers: ['ciderpress', 'stillhouse', 'brewery', 'apothecary'] },
+  { id: 'menu', tier: 2, name: 'A varied table', desc: '5 settlers, 12 renown at table from 2 kinds of meal, and average mood 48+. Good meals earn 2, quality 4.', metric: { kind: 'all', parts: [pop(5), { kind: 'renown', category: 'meal', kinds: 2, amount: 12 }, mood(48)] }, helpers: ['bakery', 'mill', 'cookhouse', 'smokehouse'] },
+  { id: 'tasting', tier: 2, name: 'Something for everyone', desc: '5 settlers, 2 kinds of drink made here, 4 of each, and average mood 48+.', metric: { kind: 'all', parts: [pop(5), { kind: 'renown', category: 'drink', kinds: 2, amount: 8, min: 4, how: 'made' }, mood(48)] }, helpers: ['brewery', 'ciderpress', 'apiary', 'orchard', 'field'] },
   // tier 3: the finale; only a happy town can finish it: a good meal and a quality drink for everyone
   { id: 'hall', tier: 3, name: 'The Crown’s Hall', desc: `Build the Crown’s Hall with ${FINALE_COLONISTS} or more settlers. Three stages: 20 materials, a good meal each, then a quality drink each. Only settlers at mood 45+ work on it.`, metric: { kind: 'all', parts: [pop(FINALE_COLONISTS), { kind: 'monument', def: 'hall' }] }, helpers: ['stillhouse', 'apothecary', 'cookhouse', 'bakery'] },
   { id: 'longtable', tier: 3, name: 'The Long Table', desc: `Raise the feast pavilion with 20 materials, stock a good meal and a quality drink for every settler (${FINALE_COLONISTS} at least), then hold the feast. Sulkers stay away.`, metric: { kind: 'longTable', pop: FINALE_COLONISTS }, helpers: ['stillhouse', 'apothecary', 'cookhouse', 'bakery'] },

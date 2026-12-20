@@ -33,8 +33,8 @@ const tonic = charterPreview(noMeadow, 'hearty').conditions.find(c => c.text ===
 check(tonic?.route?.state === 'never', 'tonics without a meadow: not on this map');
 
 // variety lists a route per kind
-const tasting = charterPreview(w, 'tasting').conditions.find(c => c.text.startsWith('10 renown from 2 kinds of drink'));
-check((tasting?.routes?.length ?? 0) === 2, `two drink routes are listed (${tasting?.routes?.map(r => r.good)})`);
+const tasting = charterPreview(w, 'tasting').conditions.find(c => c.text.startsWith('2 kinds of drink made here'));
+check((tasting?.routes?.length ?? 0) === 2, `two drink routes are listed (${tasting?.routes?.map(r => `${r.good}: ${r.route.steps?.map(s => s.def).join('+') ?? r.route.state}`).join(', ')})`);
 
 // while a charter is under way, its panel gets the same routes: bread on a fresh map needs an oven (acorn meal can come from the kitchen)
 const f = createWorld(777);

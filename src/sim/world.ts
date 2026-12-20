@@ -445,14 +445,14 @@ const freshTally = (): NonNullable<World['tally']> => ({ eaten: {}, drunk: {}, m
 /** a tally condition's count so far */
 export const tallyOf = (w: World, how: TallyHow, goods: ResourceId[]) => goods.reduce((n, r) => n + (w.tally?.[how][r] ?? 0), 0);
 /** renown so far for a renown condition: points by tier for everything enjoyed, and the kinds that count toward variety */
-export function renownOf(w: World, category: 'meal' | 'drink') {
-  const how: TallyHow = category === 'meal' ? 'eaten' : 'drunk';
+export function renownOf(w: World, category: 'meal' | 'drink', min = RENOWN_KIND_MIN, counted?: 'made') {
+  const how: TallyHow = counted ?? (category === 'meal' ? 'eaten' : 'drunk');
   const goods = category === 'meal' ? MEALS : CATEGORIES.drink.members;
   let points = 0; const kinds: ResourceId[] = [];
   for (const r of goods) {
     const per = renownFor(r), n = w.tally?.[how][r] ?? 0;
     points += per * n;
-    if (per > 0 && n >= RENOWN_KIND_MIN) kinds.push(r);
+    if (per > 0 && n >= min) kinds.push(r);
   }
   return { points, kinds };
 }
@@ -3539,10 +3539,10 @@ function metricValue(w: World, m: CharterMetric, slot: number): { value: number;
       return { value: v, target: m.amount, label: `${Math.floor(v)} / ${m.amount} ${stockName(m.resources)} ${m.how}` };
     }
     case 'renown': {
-      const { points, kinds } = renownOf(w, m.category);
+      const { points, kinds } = renownOf(w, m.category, m.min, m.how);
       // both have to be there: the renown, and enough kinds that each had a real share
       const value = m.amount * Math.min(points / m.amount, kinds.length / m.kinds);
-      return { value: Math.min(m.amount, value), target: m.amount, label: `${Math.floor(points)} / ${m.amount} renown · ${Math.min(kinds.length, m.kinds)} / ${m.kinds} kinds` };
+      return { value: Math.min(m.amount, value), target: m.amount, label: m.how === 'made' ? `${Math.min(kinds.length, m.kinds)} / ${m.kinds} kinds with ${m.min ?? RENOWN_KIND_MIN}+ made` : `${Math.floor(points)} / ${m.amount} renown · ${Math.min(kinds.length, m.kinds)} / ${m.kinds} kinds` };
     }
     case 'longTable': {
       if (w.feast?.done) return { value: 1, target: 1, label: 'The founders\u2019 feast was a triumph' };

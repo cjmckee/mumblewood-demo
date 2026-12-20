@@ -1,6 +1,6 @@
 // What a charter would take from where the colony stands: each condition, how close it is, and for goods the shortest
 // chain of buildings still missing (build one you own, study it, or draft it). Read-only; used by the charter offer.
-import { BUILDINGS, BUILDING_BY_ID, CATEGORIES, CharterMetric, MEALS, RESEARCH, RESOURCES, ResourceId, membersOf, InputKey, RENOWN, TIER, isGroup, inputName, renownFor } from './content';
+import { BUILDINGS, BUILDING_BY_ID, CATEGORIES, CharterMetric, MEALS, RESEARCH, RESOURCES, ResourceId, membersOf, InputKey, RENOWN, RENOWN_KIND_MIN, TIER, isGroup, inputName, renownFor, madeFrom } from './content';
 import { World, alive, avgMood, beds, built, charterDef, hasPerk, siteOk, stockName, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS, findSpot, CENTER } from './world';
 import { START } from './scenario';
 
@@ -94,14 +94,16 @@ function preview(w: World, m: CharterMetric): ConditionPreview[] {
     case 'tally': {
       const have = Math.floor(tallyOf(w, m.how, m.resources));
       // offered: counting starts when it's picked, so there's nothing to show yet; under way: the count so far
-      return [{ text: `${m.amount} ${goodsName(m.resources)} ${m.how}`, have: w.charter ? `${have} so far` : '', met: false, route: asRoute(routeAny(w, m.resources)) }];
+      // drinks count only when drunk at the tavern, so it's on the route (as the blueprint offers already have it)
+      return [{ text: `${m.amount} ${goodsName(m.resources)} ${m.how}`, have: w.charter ? `${have} so far` : '', met: false, route: m.how === 'drunk' ? atTavern(w, routeAny(w, m.resources)) : asRoute(routeAny(w, m.resources)) }];
     }
     case 'renown': {
       const goods = (m.category === 'meal' ? MEALS : CATEGORIES.drink.members).filter(r => renownFor(r) > 0);
-      const routes = goods.map(good => ({ good, r: routeFor(w, good) })).filter(x => x.r).sort((a, b) => a.r!.cost - b.r!.cost);
+      const routes = separateKinds(goods.map(good => ({ good, r: routeFor(w, good) })).filter(x => x.r).sort((a, b) => a.r!.cost - b.r!.cost), [], m.kinds);
       const ready = routes.filter(x => !x.r!.steps.length).length;
-      return [{ text: `${m.amount} renown from ${m.kinds} kinds of ${m.category}`, have: `${ready} made here`, met: false,
-        routes: routes.slice(0, m.kinds).map(x => ({ good: x.good, route: asRoute(x.r) })) }];
+      const atTable = m.how !== 'made' && m.category === 'drink';
+      return [{ text: m.how === 'made' ? `${m.kinds} kinds of ${m.category} made here, ${m.min ?? RENOWN_KIND_MIN} of each` : `${m.amount} renown from ${m.kinds} kinds of ${m.category}${atTable ? ' at the tavern' : ''}`, have: `${ready} made here`, met: false,
+        routes: routes.map(x => ({ good: x.good, route: atTable ? atTavern(w, x.r) : asRoute(x.r) })) }];
     }
     case 'built': {
       const n = built(w).filter(b => b.def === m.def).length;
@@ -147,6 +149,18 @@ export function charterPreview(w: World, id: string): CharterPreview {
 
 /** routes for one condition while the charter is under way: the missing buildings for its goods (per kind for variety) */
 /** drinks are drunk at the tavern: a charter that counts drinks drunk needs one on its route */
+/**
+ * The kinds to aim for, cheapest first, preferring ones not made from each other: hippocras is brewed from the ale, the
+ * harvest supper from the hotpot, so serving one uses up the other. On a map with only one base drink (cider in a
+ * grove) that's the only way to a second kind, so such a pair is still chosen when nothing independent is left.
+ */
+function separateKinds<T extends { good: ResourceId }>(sorted: T[], counting: ResourceId[], n: number): T[] {
+  const out: T[] = [];
+  const clashes = (x: T) => [...counting, ...out.map(o => o.good)].some(o => madeFrom(x.good, o) || madeFrom(o, x.good));
+  for (const x of sorted) if (out.length < n && !clashes(x)) out.push(x);
+  for (const x of sorted) if (out.length < n && !out.includes(x)) out.push(x);
+  return out;
+}
 function atTavern(w: World, r: Found | null): Route {
   const tav = buildingRoute(w, 'tavern');
   if (!r || !tav) return asRoute(null);
@@ -157,12 +171,12 @@ export function metricRoutes(w: World, m: CharterMetric): { good?: InputKey; rou
     case 'stock': return [{ route: asRoute(routeAny(w, m.resources)) }];
     case 'tally': return tallyOf(w, m.how, m.resources) >= m.amount ? [] : [{ route: m.how === 'drunk' ? atTavern(w, routeAny(w, m.resources)) : asRoute(routeAny(w, m.resources)) }];
     case 'renown': {
-      const { points, kinds } = renownOf(w, m.category);
+      const { points, kinds } = renownOf(w, m.category, m.min, m.how);
       if (points >= m.amount && kinds.length >= m.kinds) return [];
       // the kinds not yet counting, cheapest first, as many as are still needed (at least one, to raise the renown)
       const goods = (m.category === 'meal' ? MEALS : CATEGORIES.drink.members).filter(r => renownFor(r) > 0 && !kinds.includes(r));
-      return goods.map(good => ({ good, r: routeFor(w, good) })).filter(x => x.r).sort((a, b) => a.r!.cost - b.r!.cost)
-        .slice(0, Math.max(1, m.kinds - kinds.length)).map(x => ({ good: x.good, route: m.category === 'drink' ? atTavern(w, x.r) : asRoute(x.r) }));
+      return separateKinds(goods.map(good => ({ good, r: routeFor(w, good) })).filter(x => x.r).sort((a, b) => a.r!.cost - b.r!.cost), kinds, Math.max(1, m.kinds - kinds.length))
+        .map(x => ({ good: x.good, route: m.category === 'drink' && m.how !== 'made' ? atTavern(w, x.r) : asRoute(x.r) }));
     }
     case 'variety': {
       const members = CATEGORIES[m.category].members;

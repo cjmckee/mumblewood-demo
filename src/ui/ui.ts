@@ -868,7 +868,7 @@ export class UI {
         : m.kind === 'stock' ? [icon(cat ?? m.resources[0]), `${Math.floor(r.value)}/${r.target}`]
         : m.kind === 'variety' ? [icon(m.category), `${CATEGORY_MEMBERS[m.category].filter(x => w.res[x] >= m.each).length}/${m.kinds}`]
         : m.kind === 'tally' ? [icon(cat ?? m.resources[0]), `${Math.floor(r.value)}/${r.target}`]
-        : m.kind === 'renown' ? [icon(m.category) + STAR_GLYPH, `${Math.floor(renownOf(w, m.category).points)}/${m.amount}`]
+        : m.kind === 'renown' ? [icon(m.category) + STAR_GLYPH, m.how === 'made' ? `${Math.floor(r.value)}/${r.target}` : `${Math.floor(renownOf(w, m.category, m.min, m.how).points)}/${m.amount}`]
         : m.kind === 'built' ? [icon(m.def), `${r.value}/${r.target}`]
         : m.kind === 'everyoneBed' ? [icon('leanto'), `${r.value}/${r.target}`]
         : m.kind === 'allTable' ? [icon('dining'), `${r.value}/${r.target}h`]

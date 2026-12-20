@@ -3,6 +3,20 @@
 December 2026. Measured on `main` at 3b65e16 with the new persona harness (`tools/personas.ts`). 30 seeds per persona
 unless noted, runs stopped at day 60. With 30 runs, a win rate of 77% is good to about ±8 points.
 
+## Update 4: decisions one at a time, and two trap charters fixed (December 20)
+
+- **The approach from here:** judge each decision, not just win rate. For every card: what the player can see, what
+  each type would pick from that, what's actually best, and whether it's a real decision, a dominated one, a trap
+  (the card points the wrong way) or one that doesn't matter (§11).
+- **The variety charters were traps.** Players did draft for them, but the helper blueprints pointed at the top of
+  a chain (still house, supper house) and drinks counted only when drunk at the tavern. Forced on every map where
+  offered: A varied table 27% → 73% finished, Something for everyone 0% → 67%. Woodsmoke was never a trap (97%).
+- **On 360 maps:** casual 35% → 44% and novice 35% → 43% wins (both significant); engaged and expert barely move.
+  That's the trap signature: the types that pick by the headline fell in.
+- **The player model has a gap:** the "card reader" types use the planner, not the card's route tiles, so a fix to
+  what the card shows (the tavern on The cellar) measures as nothing. The decision audit should give each type
+  exactly what the card shows.
+
 ## Update 3: the game is noisier than the tables said (December 19, morning)
 
 - **Small changes reshuffle outcomes.** Moving when the foreman runs flips about half of all maps between won and
@@ -602,7 +616,8 @@ lead over the others offered with it, before and after lightening five of them:
 | Something for everyone | 2 | 15 → 10 renown | −0.49 | −0.52 |
 
 - **The two drink charters were too long and are now in line.**
-- **Lowering the amount didn't help the variety charters or Woodsmoke.** What holds them back is structural: two kinds
+- *(Corrected in §11.1: Woodsmoke finishes 97% of the time, and the variety charters' trouble was where the helpers
+  and routes pointed, now fixed.)* **Lowering the amount didn't help the variety charters or Woodsmoke.** What holds them back is structural: two kinds
   mean two separate chains, and Woodsmoke needs a dock and a smokehouse both drafted. They're a pick a person can't
   know is bad. Either take them out of the offer, or offer them only once the colony can already make one kind (or
   owns a dock): a decision for you.
@@ -732,8 +747,67 @@ what is pulling mood down is still to do.
 2. **Give other run-swinging moments the same treatment:** `what-decides` after the card shows no other event with
    a clear swing for the expert, so look next at the state that separates runs by day 15 (mood, a stalled build).
 3. **Speed up a slow first charter:** First planks still open at day 10 is the clearest early loss signal.
-4. **Cut dead decisions:** recruit picks, the events with a dominant answer, the variety charters and Woodsmoke.
+4. **Cut dead decisions:** recruit picks and the events with a dominant answer (the variety charters are fixed, §11).
 5. **Retune the clock last,** on 360 maps with `compare-runs`.
+
+## 11. Decisions one at a time (December 20)
+
+Win rate is one blunt number for a whole run. From here each decision is judged on its own: what the player can
+see when they make it, what each player type would pick from that, what's actually best (`tools/option-value.ts`
+plays each option forward), and what kind of decision that makes it:
+
+- **real:** the best option depends on the situation, and the card shows enough to find it;
+- **dominated:** one option is nearly always best;
+- **trap:** what the card shows points the wrong way;
+- **doesn't matter:** the options come out about the same.
+
+### 11.1 The variety charters were traps, not drafting failures
+
+`tools/force-charter.ts` takes a charter wherever it's offered and follows it: the blueprints offered and taken, the
+buildings finished, what was eaten, drunk or made, and where it stalled (120 maps, the bot playing everything else):
+
+| Charter | Before | After | What was wrong |
+| --- | --- | --- | --- |
+| Woodsmoke | 97% finished, 6 days | – | Nothing: the dock and smokehouse get drafted every time. Not a trap; §9.5 called it one wrongly. |
+| A varied table | 27% (12 of 44) | 73%, 13 days | 26 runs served one kind of meal and stopped at half. The helper blueprints included the supper house, which is made from the hotpot that was the first kind and needs fruit or bread besides. |
+| Something for everyone | 0% (0 of 49) | 67%, 16 days | Not one drink was drunk. The helpers led to the still house and apothecary (hippocras and cordial, made from other drinks); drinks counted only when drunk at the tavern, at 0.3 a settler an evening, so two kinds took about 33 servings after a tavern and two chains; and the card's route didn't show the tavern. |
+
+The changes:
+- **Helpers point at the next link,** not the top of a chain: a bakery, mill, cookhouse or smokehouse for meals; a
+  brewery, cider press, apiary, orchard or field for drinks.
+- **Kinds that aren't made from each other come first** in the routes the card shows and the drafts offer (`madeFrom`
+  in content.ts). Most maps have only one base drink (cider in a grove, ale on soil, mead by a meadow), so a pair
+  like cider and hippocras is still offered when nothing independent is left.
+- **Something for everyone counts drinks made here:** two kinds, 4 of each. It keeps the rule that charters count
+  what's eaten, drunk or made, never what's stored, and drops the tavern bottleneck. Drinks drunk stays The cellar's
+  job.
+- **The tavern is on the route** wherever drinks have to be drunk, The cellar's card included.
+
+### 11.2 On 360 maps
+
+| Type | Win before | Win after | Difference | Progress, day 30 |
+| --- | ---: | ---: | --- | --- |
+| expert | 68% | 69% | +0.8 ± 0.5 | 2.45 → 2.47 |
+| engaged | 58% | 59% | +1.4 ± 0.6 * | 2.25 → 2.29 * |
+| casual | 35% | 44% | +9.2 ± 1.7 * | 1.78 → 1.97 * |
+| novice | 35% | 43% | +7.8 ± 1.6 * | 1.77 → 1.94 * |
+
+Only runs that picked one of the two charters changed. Casual and novice types pick charters by how close each looks,
+so they took the traps; the expert rarely did. Casual runs now finish A varied table 32 times (7 before) and
+Something for everyone 23 times (0 before).
+
+**A gap in the player model.** Putting the tavern on The cellar's card changed nothing measured: the "card reader"
+types decide from the planner, which already knew about the tavern, not from the route tiles a person reads. So a
+change to what a card shows can't be measured yet. The decision audit (§11.3) should give each type exactly what the
+card shows.
+
+### 11.3 Next: the decision audit
+
+One tool for every card kind (charter, blueprint, event, recruit, research, perk, cornerstone, trade): at each card,
+record what it shows, play each option forward, and record what each type picks from the card alone. Per kind, it
+reports how much the choice matters (best against worst), how often one option is best regardless (dominated), how
+often the card's information points away from the best option (traps), and each type's regret (what its pick cost
+against the best). Then each card kind gets the same treatment as these charters.
 
 ## Caveats
 

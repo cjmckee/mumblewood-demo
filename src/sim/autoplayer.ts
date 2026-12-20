@@ -368,7 +368,7 @@ function planPart(w: World, p: CharterMetric): CharterMetric {
     return { kind: 'stock', resources: p.resources, amount: p.how === 'made' ? left + p.resources.reduce((n, r) => n + w.res[r], 0) : Math.min(left, Math.max(4, Math.ceil(alive(w).length * 0.6))) };
   }
   if (p.kind === 'renown') {
-    const { points, kinds } = renownOf(w, p.category);
+    const { points, kinds } = renownOf(w, p.category, p.min, p.how);
     return points >= p.amount && kinds.length >= p.kinds ? { kind: 'stock', resources: [], amount: 0 } : { kind: 'variety', category: p.category, kinds: p.kinds, each: 4, members: (p.category === 'meal' ? MEALS : CATEGORIES.drink.members).filter(r => renownFor(r) > 0) };
   }
   return p;

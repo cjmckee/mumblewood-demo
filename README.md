@@ -38,6 +38,7 @@ npx tsx tools/personas.ts 360 45 expert-foreman,engaged-lv,casual-lv,novice-lv  
 KNOBS='{"p":{"every":1}}' npx tsx tools/personas.ts 30 45 engaged-lv   # one lever changed: p overrides persona settings, bot the bot's
 npx tsx tools/option-value.ts event 40 10   # what each answer is worth: copy the world at every card, play each answer on, compare (event, research, recruit)
 npx tsx tools/compare-runs.ts dist/personas/A.json dist/personas/B.json   # two persona runs, paired by map: each difference with its standard error (compare on 360 maps: the game is noisy)
+npx tsx tools/force-charter.ts tasting 120   # take one charter wherever offered and follow it: drafts, buildings, what was served, where it stalls
 npx tsx tools/what-decides.ts expert-foreman 240   # what goes with a win: events by day 15, state on days 5, 10 and 15
 npx tsx tools/account-check.ts  # the run account: patience changes by cause add up to the meter; each charter logged with its days
 npx tsx tools/fever-check.ts  # the flu comes as a choice: food for the road (one ill) or a bed (15 gold, two or three ill)
