@@ -3856,6 +3856,7 @@ function nextCaravanDay(w: World, from: number) {
 function pickTrader(w: World, not?: string) { return pick(w, TRADERS.filter(x => x.id !== not)).id; }
 /** the caravan comes on set days of each season (not in winter), parks at the hearth, and leaves at dusk */
 function caravanHour(w: World) {
+  if (!START.core.caravan) return;
   const t = START.trade, s = seasonOf(w), h = Math.round(hourOfDay(w)) % 24;
   if (w.caravan && w.hour >= w.caravan.leaves) {
     for (const e of w.errands.filter(x => x.def === 'caravan')) finishErrand(w, e, false);

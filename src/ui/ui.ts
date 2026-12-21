@@ -1737,7 +1737,7 @@ function ledger(w: World, selected: InputKey | 'gold' | null = null) {
   const show = (a: Account) => a.lines.length > 0 || a.stock >= 1;
   const accounts: [Account, InputKey][] = [[e.food, 'meal'], [e.wood, 'wood'], ...([[e.planks, 'planks'], [e.drinks, 'drink'], [e.remedies, 'remedy']] as [Account, InputKey][]).filter(([a]) => show(a))];
   const goldIn = (k: string) => Math.round(w.flows[`gold:+${k}`] ?? 0), goldOut = Object.entries(w.flows).filter(([k]) => k.startsWith('gold:-')).reduce((n, [, v]) => n + v, 0);
-  const goldLine = ['rent', 'stipend', 'sell'].map(k => `${k === 'sell' ? 'sales' : k === 'stipend' ? 'Crown' : k} ${goldIn(k)}`).join(' · ');
+  const goldLine = ['rent', 'stipend', ...(START.core.caravan ? ['sell'] : [])].map(k => `${k === 'sell' ? 'sales' : k === 'stipend' ? 'Crown' : k} ${goldIn(k)}`).join(' · ');
   return `<div id="account-gold" class="acct gold-acct"><div class="acct-head"><b>${icon('gold')}Gold</b><span>${Math.floor(w.gold)} · ${goldLine} · spent ${Math.round(goldOut)}</span></div></div>
     ${w.perks.length ? `<details data-key="cornerstones"><summary>Cornerstones · ${w.perks.length}</summary><ul class="stones">${w.perks.map(p => `<li>${icon(CORNERSTONE_ICON[p] ?? 'cornerstone')}<span><b>${esc(PERK_BY_ID[p].name)}</b><small>${esc(PERK_BY_ID[p].desc)}${PERK_BY_ID[p].cost ? ` ${esc(PERK_BY_ID[p].cost!)}` : ''}</small></span></li>`).join('')}</ul></details>` : ''}
     ${categoryDetail}${resourceDetail}${accounts.map(([a, k]) => accountCard(a, k, selected === k || !!selected && (membersOf(k).includes(selected as ResourceId) || k === 'meal' && FOODS.includes(selected as ResourceId)))).join('')}
@@ -1837,7 +1837,7 @@ function seasonEffects(w: World, season: Season, heading: string) {
   if (season === 'winter') {
     rows.push(`<li><span>${icon('wood')} Homes and the hearth burn wood</span><b class="neg">~${Math.round(winterFuelPerDay(w, seasonOf(w).season !== 'winter'))}/day</b></li>`);
     rows.push(`<li><span>Cold homes: chills, lower mood</span><b class="neg">❄</b></li>`);
-    rows.push(`<li><span>${icon('caravan')} The caravan stays away</span><b class="neg">✗</b></li>`);
+    if (START.core.caravan) rows.push(`<li><span>${icon('caravan')} The caravan stays away</span><b class="neg">✗</b></li>`);
   }
   const build = START.seasons.build[season]; if (build && build !== 1) rows.push(`<li><span>Building</span><b class="neg">${Math.round(build * 100)}%</b></li>`);
   return rows.length ? `<h3>${esc(heading)}: ${SEASON_NAMES[season].toLowerCase()}</h3><ul class="thoughts season-fx">${rows.join('')}</ul>` : `<h3>${esc(heading)}: ${SEASON_NAMES[season].toLowerCase()}</h3><p class="muted">Nothing out of the ordinary.</p>`;

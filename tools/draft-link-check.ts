@@ -9,6 +9,8 @@ import { FINALE_COLONISTS } from '../src/sim/content';
 import { START as START_DRAFTS } from '../src/sim/scenario';
 // these fixtures test production and routes, not when drafts come: keep the old day timer so their RNG stays put
 START_DRAFTS.drafts.mode = 'days';
+// and no loss clock: the fixture passes on every draft, so a colony this idle would be recalled before its third draft
+START_DRAFTS.patience.on = false;
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };

@@ -11,7 +11,17 @@ const P = START.patience;
 /** run hours, answering cards like the bot but never building: an idle colony */
 const idle = (w: World, n: number) => { for (let h = 0; h < n && w.status === 'playing'; h++) for (let t = 0; t < TICKS_PER_HOUR; t++) { tick(w); if (w.decisions.length) autoDecide(w); } };
 /** answer cards until a charter is open */
-const pickCharter = (w: World) => { for (let h = 0; h < 24 * 4 && !w.charter; h++) idle(w, 1); };
+/** answer cards until a charter is open, and make it First planks: a charter of work alone (no head count or beds
+ *  already met), so these checks don't hang on which three charters the dice offer */
+const pickCharter = (w: World) => {
+  for (let h = 0; h < 24 * 4 && !w.charter && w.status === 'playing'; h++) for (let t = 0; t < TICKS_PER_HOUR && !w.charter; t++) {
+    tick(w);
+    const d = w.decisions[0];
+    if (d?.kind === 'charter' && d.tier === 1) { if (!d.options.includes('firstplanks')) d.options[0] = 'firstplanks'; apply(w, { type: 'resolve', option: d.options.indexOf('firstplanks') }); }
+    else if (w.decisions.length) autoDecide(w);
+  }
+  if (w.decisions.length) autoDecide(w);
+};
 
 {
   const w = createWorld(1000);

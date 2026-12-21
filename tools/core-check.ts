@@ -24,7 +24,7 @@ check(!a.owned.includes('desk'), 'no research desk');
 for (const r of RESEARCH.filter(r => !r.branch)) for (const id of r.unlocks) if (!off.buildings.includes(id)) check(a.owned.includes(id), `${id} is known from the start`);
 
 // play a few runs with the bot and watch what turns up
-const seen = { events: new Set<string>(), perks: new Set<string>(), charters: new Set<string>(), recruitCards: 0, research: 0, maxStrain: 0, arrivals: 0 };
+const seen = { events: new Set<string>(), perks: new Set<string>(), charters: new Set<string>(), recruitCards: 0, research: 0, maxStrain: 0, arrivals: 0, trade: 0, caravans: 0 };
 function play(seed: number): World {
   const w = createWorld(seed); apply(w, { type: 'foreman', on: true });
   const start = alive(w).length;
@@ -35,9 +35,11 @@ function play(seed: number): World {
       if (d.kind === 'charter') d.options.forEach(o => seen.charters.add(o));
       if (d.kind === 'recruit') seen.recruitCards++;
       if (d.kind === 'research') seen.research++;
+      if (d.kind === 'trade') seen.trade++;
     }
     autoDecide(w); runHours(w, 1); autoBuild(w);
     seen.maxStrain = Math.max(seen.maxStrain, w.strain);
+    if (w.caravan) seen.caravans++;
     if (alive(w).some(c => c.settling)) for (const c of alive(w).filter(c => c.settling)) apply(w, { type: 'settle', colonist: c.id });
   }
   seen.arrivals += w.colonists.length - start;
@@ -48,6 +50,7 @@ check(seen.maxStrain === 0, 'strain never rises');
 check(seen.recruitCards === 0, 'no recruit cards');
 check(seen.arrivals > 0, `newcomers still arrive (${seen.arrivals} in ${runs.length} runs)`);
 check(seen.research === 0, 'no research cards');
+check(seen.trade === 0 && seen.caravans === 0, 'no caravan and no trade cards');
 check(![...seen.events].some(id => off.events.includes(id)), `no left-out events (seen: ${[...seen.events].join(', ') || 'none'})`);
 check(![...seen.perks].some(id => off.perks.includes(id)), 'no left-out cornerstones');
 check(![...seen.charters].some(id => off.charters.includes(id)), 'no left-out charters');

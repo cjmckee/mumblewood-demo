@@ -16,6 +16,8 @@ export interface Start {
     research: boolean;
     /** newcomers come on a card to choose from; off: they arrive on their own */
     recruitCard: boolean;
+    /** the trading caravan and its card; off, gold comes from rent and stipends and goes on rerolls and events */
+    caravan: boolean;
     /**
      * the frontier's wear, in place of strain: a mood cost on everyone that grows with the town's standing (camp,
      * settlement, village), eased by each comfort a settler has (a cosy home, fun, a drink this week, a good meal today,
@@ -206,6 +208,8 @@ export const START: Start = {
     strain: false,
     research: false,
     recruitCard: false,
+    // the caravan was a quarter of all cards and worth nothing measurable (docs/core-game.md §8.2, §8.4)
+    caravan: false,
     wear: { on: true, byStanding: [2, 6, 10], perComfort: 0.2 },
     off: {
       // one finale (the Hall: won more often and sooner); of the second charters, A varied table finished 53% on this map,
@@ -215,8 +219,10 @@ export const START: Start = {
       // and two decorations never built
       buildings: ['trapper', 'tanner', 'tailor', 'flaxfield', 'weaver', 'supperhouse', 'cellar', 'stage', 'bathhouse', 'bench', 'statue'],
       // events kept: the ones with a real cost either way (fever, taxman, tollGang, inspector, blight, deserter) and the wedding
-      events: ['bard', 'frogs', 'outhouse', 'letters', 'homesick', 'moon', 'peddler', 'purse', 'busker', 'author'],
-      perks: ['ironWill', 'hearthSongs', 'postRider', 'crownsFavour'] },
+      // and the wedding, the inspector and the blight: either answer came out the same (decision audit, §8.3)
+      events: ['bard', 'frogs', 'outhouse', 'letters', 'homesick', 'moon', 'peddler', 'purse', 'busker', 'author', 'wedding', 'inspector', 'blight'],
+      // and, with no caravan, the cornerstones that only change the caravan
+      perks: ['ironWill', 'hearthSongs', 'postRider', 'crownsFavour', 'pilgrimsRoad', 'merchantsFavour'] },
   },
   clinicTriage: true,
   colonists: 3,
