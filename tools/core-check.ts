@@ -54,9 +54,15 @@ check(![...seen.charters].some(id => off.charters.includes(id)), 'no left-out ch
 check(!runs.some(w => w.buildings.some(b => off.buildings.includes(b.def))), 'no left-out buildings');
 
 // the finale is the Hall, and there's nothing to swap it for
-const finale = runs.find(w => w.charter === 'hall');
-if (finale) check(canAbandon(finale) != null, `the Hall can't be abandoned for another finale (${canAbandon(finale)})`);
-else console.log('skip no run was on the Hall at day 40');
+const finale = createWorld(5);
+Object.assign(finale, { charter: 'hall', charterTier: 3, chartersDone: ['settled', 'bread'] });
+check(canAbandon(finale) === 'The Crown has no other charter to offer.', `the Hall can't be abandoned for another finale (${canAbandon(finale)})`);
+const second = createWorld(5);
+Object.assign(second, { charter: 'bread', charterTier: 2, chartersDone: ['settled'] });
+check(canAbandon(second) == null, 'a second charter can still be abandoned');
+// wants for buildings left out of the game are never rolled
+const wanted = new Set(runs.flatMap(w => w.colonists.flatMap(c => c.wants ?? [])));
+check(!wanted.has('bather') && !wanted.has('musicLover'), `no wants for left-out buildings (seen: ${[...wanted].join(', ')})`);
 check(runs.some(w => w.status === 'won' || w.charterTier === 3), 'some run reaches the finale');
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');

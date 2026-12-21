@@ -893,7 +893,9 @@ function makeColonist(w: World, usedNames: Set<string>): Colonist {
   skills[likes] = Math.min(10, skills[likes] + 3);
   skills[dislikes] = Math.max(1, skills[dislikes] - 1);
   const talent = pick(w, jobs); skills[talent] = Math.min(10, skills[talent] + 4);
-  const wants = shuffle(w, WANTS).slice(0, START.wants.per).map(x => x.id);
+  // only wants this game can meet: a want for a building that's left out (START.core.off) is never rolled
+  const meetable = WANTS.filter(x => x.work || !x.buildings.length || x.buildings.some(id => !START.core.off.buildings.includes(id)));
+  const wants = shuffle(w, meetable).slice(0, START.wants.per).map(x => x.id);
   return {
     wants,
     id: w.nextColonistId, tastes: tastesFor(w, w.nextColonistId++), name, traits, likes, dislikes,

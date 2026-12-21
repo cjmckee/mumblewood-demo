@@ -201,7 +201,12 @@ export const START: Start = {
     research: false,
     recruitCard: false,
     off: {
-      charters: ['longtable'], buildings: [],
+      // one finale (the Hall: won more often and sooner); of the second charters, A varied table finished 53% on this map,
+      // A good table overlaps Daily bread and Something hot, and Raise the roof was the slowest (core run, 360 maps)
+      charters: ['longtable', 'menu', 'goodtable', 'roof'],
+      // blueprints the bot was offered and almost never took (the clothing chain never; the rest under 10 runs in 120),
+      // and two decorations never built
+      buildings: ['trapper', 'tanner', 'tailor', 'flaxfield', 'weaver', 'supperhouse', 'cellar', 'stage', 'bathhouse', 'bench', 'statue'],
       // events kept: the ones with a real cost either way (fever, taxman, tollGang, inspector, blight, deserter) and the wedding
       events: ['bard', 'frogs', 'outhouse', 'letters', 'homesick', 'moon', 'peddler', 'purse', 'busker', 'author'],
       perks: ['ironWill', 'hearthSongs', 'postRider', 'crownsFavour'] },
