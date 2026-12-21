@@ -934,9 +934,12 @@ function newBuilding(w: World, def: string, x: number, y: number, isBuilt: boole
 
 /** the cottage as content.ts has it, so a scenario's cheaper cottage (START.core.comforts.cottage) can be undone */
 const COTTAGE_COST = { ...BUILDING_BY_ID.cottage.cost };
+/** the cottage's cost as the scenario has it: set at load (a saved game never passes through createWorld) and again for each new world */
+export function applyComfortCosts(sc: typeof START = START) { BUILDING_BY_ID.cottage.cost = { ...(sc.core.comforts.cottage ?? COTTAGE_COST) } as BuildingDef['cost']; }
+applyComfortCosts();
 export function createWorld(seed: number, options: { colonists?: number; startDate?: { season: Season; day: number } } = {}): World {
   const sc = { ...START, colonists: options.colonists ?? START.colonists };
-  BUILDING_BY_ID.cottage.cost = { ...(sc.core.comforts.cottage ?? COTTAGE_COST) } as BuildingDef['cost'];
+  applyComfortCosts(sc);
   const startDate = { ...(options.startDate ?? START.seasons.start) };
   if (!Number.isInteger(sc.colonists) || sc.colonists < 1) throw new Error('Starting settlers must be a positive integer.');
   if (!SEASONS.includes(startDate.season) || !Number.isInteger(startDate.day) || startDate.day < 1 || startDate.day > START.seasons.days) throw new Error('Invalid starting season or day.');
@@ -3314,7 +3317,8 @@ function die(w: World, c: Colonist, cause: string) {
 
 // ---------- The mood ladder ----------
 /** below this for a whole day, they leave */
-export const LEAVE_BELOW = 12;
+/** the leaving line at load; the sim reads START.breaks.leaveBelow live */
+export const LEAVE_BELOW = START.breaks.leaveBelow;
 /** below this, they grumble: slower work, and a drag on housemates and coworkers */
 export const GRUMBLE = 35;
 /** below this, close to breaking: the roster shows it */
@@ -3354,8 +3358,8 @@ function moodLadder(w: World, c: Colonist) {
     c.inspiration = has(c, 'diligent') || has(c, 'lazy') ? 'speed' : 'output';
     addLog(w, `${first(c)} is inspired! ${c.inspiration === 'speed' ? 'Working at a gallop for a day.' : 'Every batch they finish today makes one extra.'}`, 'good');
   }
-  c.lowMoodHours = c.mood < LEAVE_BELOW ? c.lowMoodHours + 1 : 0;
-  if (c.lowMoodHours >= 24) {
+  c.lowMoodHours = c.mood < START.breaks.leaveBelow ? c.lowMoodHours + 1 : 0;
+  if (c.lowMoodHours >= START.breaks.leaveHours) {
     // they take a few meals with them, and the strain of it stays behind
     let took = 0;
     for (const r of [...MEALS, ...RAW_FOODS]) while (took < 3 && w.res[r] >= 1) { w.res[r] -= 1; flow(w, `${r}:-left`, 1); took++; }

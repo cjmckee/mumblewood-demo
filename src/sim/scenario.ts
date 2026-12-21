@@ -100,7 +100,8 @@ export interface Start {
   /** strain's daily rise: rate × √colonists, growing by rampDays. Was 0.15 scaled by comfort (about 0.6× in play); comfort is gone. 0.07 with a spring start and breaks (see the pressure plan) */
   strain: { rate: number; rampDays: number };
   /** strain added by each break, and by each settler who leaves (strain is a point of mood off everyone) */
-  breaks: { strain: number; leftStrain: number };
+  /** leaveBelow, leaveHours: a settler whose mood stays under leaveBelow this many hours in a row packs up and goes */
+  breaks: { strain: number; leftStrain: number; leaveBelow: number; leaveHours: number };
   /** each comfort a colonist has (claude/mumblewood-mood-boost.md) eases the strain they feel by this share */
   comforts: { ease: number };
   /** strain relief from finishing a charter, a share of the current strain so a deeper hole means a bigger climb back */
@@ -215,8 +216,8 @@ export const START: Start = {
     recruitCard: false,
     // the caravan was a quarter of all cards and worth nothing measurable (docs/core-game.md §8.2, §8.4)
     caravan: false,
-    wear: { on: true, byStanding: [2, 6, 10], perComfort: 0.2 },
-    comforts: { known: [], cottage: null, drinkAnywhere: false, mealDays: 1 },
+    wear: { on: true, byStanding: [6, 14, 22], perComfort: 0.2 },
+    comforts: { known: ['cottage', 'orchard', 'ciderpress'], cottage: { wood: 14 }, drinkAnywhere: true, mealDays: 3 },
     off: {
       // one finale (the Hall: won more often and sooner); of the second charters, A varied table finished 53% on this map,
       // A good table overlaps Daily bread and Something hot, and Raise the roof was the slowest (core run, 360 maps)
@@ -251,7 +252,7 @@ export const START: Start = {
   errands: 'auto',
   collapse: { lost: 6, minAlive: 0 },
   strain: { rate: 0.07, rampDays: 40 },
-  breaks: { strain: 0.5, leftStrain: 2 },
+  breaks: { strain: 0.5, leftStrain: 2, leaveBelow: 20, leaveHours: 24 },
   comforts: { ease: 0.1 },
   relief: { charter: 0.3 },
   hearth: { base: 0.125, perPerson: 0.03 },

@@ -5,7 +5,7 @@
 import { BUILDING_BY_ID, BUILDINGS, MEALS, RAW_FOODS, RESOURCES, CATEGORIES, ResourceId, RESEARCH } from './content';
 import {
   World, Colonist, alive, built, bdef, beds, workersAt, blockedReason, storageCap, stored, spoilingFood, mealTotal,
-  storageFree, currentRecipe, drinkTotal, usableHere, stockOf, recipeReach, enabledRecipes, siteOk, charterProgress, foodTotal, winterStores, winterFuelPerDay,
+  storageFree, currentRecipe, drinkTotal, usableHere, stockOf, recipeReach, enabledRecipes, siteOk, charterProgress, foodTotal, winterStores, winterFuelPerDay, LEAVE_BELOW,
 } from './world';
 import { economy } from './economy';
 import { seasonOf } from './seasons';
@@ -307,8 +307,8 @@ export function gripeSummary(w: World) {
 export type Ranked = Concern & { level: 'red' | 'yellow'; due?: number };
 export function rankForPlayer(w: World, cs: Concern[] = assess(w)): Ranked[] {
   const e = economy(w), sea = seasonOf(w);
-  const leaving = alive(w).filter(c => c.mood < 15);
-  const all: Concern[] = leaving.length ? [{ id: 'leaving', title: `${leaving.length} may leave`, evidence: 'Mood under 15: they walk out if it stays this low', idea: 'see what each of them is missing', weight: 50, people: leaving.length, personIds: leaving.map(c => c.id), fixes: [] }, ...cs] : cs;
+  const leaving = alive(w).filter(c => c.mood < LEAVE_BELOW + 3);
+  const all: Concern[] = leaving.length ? [{ id: 'leaving', title: `${leaving.length} may leave`, evidence: `Mood under ${LEAVE_BELOW + 3}: they walk out after a day under ${LEAVE_BELOW}`, idea: 'see what each of them is missing', weight: 50, people: leaving.length, personIds: leaving.map(c => c.id), fixes: [] }, ...cs] : cs;
   const ranked: Ranked[] = all.map(c => {
     let level: 'red' | 'yellow' = 'yellow', due: number | undefined;
     switch (c.id) {
