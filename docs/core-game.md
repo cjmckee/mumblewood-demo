@@ -269,3 +269,34 @@ points: one charter is 1, a win 3). Ranges are the three 16-map halves.
   overpicked (50–77%); baker's row (+0.08) is almost never picked.
 - **Events:** the wedding, inspector and blight cards change nothing (best − worst under 0.1, both answers tie). Fever and
   deserter are the only events with real stakes, and the right answer to each flips from map to map.
+
+### 8.4 Two follow-ups
+
+- **A leaner card set** (no caravan, and no wedding, inspector or blight cards): 24 cards a run become 17. Wins: expert
+  77 → 82% (+5.3 ± 3.0), engaged 75 → 80% (+4.4 ± 3.0), casual 72 → 73%, novice 67 → 66%. Nothing measurable is lost.
+  Cutting the still house and apothecary as well makes the game unwinnable (0 wins in 1,440 runs): the Hall's last stage
+  needs a quality drink, and those two are the only makers of one. They are the worst blueprints to take early and
+  essential late, and the card says neither.
+- **The expert's charter rule:** picking by how close each charter already is (the casual player's rule) beats it by
+  +4.7 ± 2.5, and picking at random by +7.5 ± 2.7. The "plan the whole run" part of the rule changes nothing (identical
+  results with it off). The expert is not a ceiling on charter picks.
+
+## 9. Proposals (where we are weak, and what to explore next)
+
+1. **Cut the cards that decide nothing.** The caravan (a quarter of all cards, worth −1.4 ± 2.9 when switched off) and
+   the wedding, inspector and blight cards. Measured: 30% fewer cards, no loss in wins (§8.4). Trading can come back later
+   as something that isn't a card.
+2. **Make comforts reachable, so the frontier's wear becomes a decision.** Today wear is a flat tax: comforts are met
+   3–24% of the time even with the buildings owned from day 1, and stronger wear hurts the expert most. Give each comfort a
+   cheap, early answer (a cottage without planks, a drink without a tavern chain, a good meal from an upgraded stew
+   kitchen), then retune wear. Target: expert above engaged above casual above novice, and 0.3–0.6 settlers lost a run.
+3. **Fix the charter choice: the card and the bot.** Daily bread is the best charter (+0.23) and is picked about 30% of
+   the time; A tasting is a trap (−0.33) taken by up to half the players who pick by progress. Redesign or cut A tasting,
+   show on the card what predicts finishing, and replace the expert's charter rule with one measured by the audit, so the
+   bot is a ceiling again.
+4. **Give the finale's quality drink a shorter, signposted route.** Blueprints decide runs (random picks cost 48 points),
+   and the costliest blueprint mistake is taking the still house or apothecary early, though one of them is required at
+   the end. Either a shorter route to a quality drink (honey mead at the brewery, say), or the card saying "the Hall
+   needs this; take it after charter 2".
+5. **Fewer, bigger choices.** On only 1–12% of cards does the best option beat the worst by more than the dice. Fewer
+   blueprint and cornerstone cards, each with larger stakes, would make each decision felt and shorten the run further.
