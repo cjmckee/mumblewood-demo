@@ -932,8 +932,11 @@ function newBuilding(w: World, def: string, x: number, y: number, isBuilt: boole
   return b;
 }
 
+/** the cottage as content.ts has it, so a scenario's cheaper cottage (START.core.comforts.cottage) can be undone */
+const COTTAGE_COST = { ...BUILDING_BY_ID.cottage.cost };
 export function createWorld(seed: number, options: { colonists?: number; startDate?: { season: Season; day: number } } = {}): World {
   const sc = { ...START, colonists: options.colonists ?? START.colonists };
+  BUILDING_BY_ID.cottage.cost = { ...(sc.core.comforts.cottage ?? COTTAGE_COST) } as BuildingDef['cost'];
   const startDate = { ...(options.startDate ?? START.seasons.start) };
   if (!Number.isInteger(sc.colonists) || sc.colonists < 1) throw new Error('Starting settlers must be a positive integer.');
   if (!SEASONS.includes(startDate.season) || !Number.isInteger(startDate.day) || startDate.day < 1 || startDate.day > START.seasons.days) throw new Error('Invalid starting season or day.');
@@ -942,7 +945,7 @@ export function createWorld(seed: number, options: { colonists?: number; startDa
     colonists: [], buildings: [], terrain: [], paths: [],
     res: { flax: 0, cloth: 0, hides: 0, leather: 0, coats: 0, wood: 0, berries: 0, fish: 0, mushrooms: 0, stew: 0, pie: 0, smokedFish: 0, planks: 0, ale: 0, apples: 0, grain: 0, honey: 0, cider: 0, mead: 0, clay: 0, reeds: 0, bricks: 0, wicker: 0, herbs: 0, flour: 0, bread: 0, poultice: 0, tonic: 0, acorns: 0, driedMushrooms: 0, hotpot: 0, cordial: 0, hippocras: 0, supper: 0, fishpie: 0, honeycake: 0, harvest: 0, ...sc.res },
     // without research its basic buildings (a kitchen, a mess hall, a clinic...) are known from the start, and there's no desk
-    owned: sc.core.research ? [...sc.unlocked] : [...new Set([...sc.unlocked.filter(id => id !== 'desk'), ...RESEARCH.filter(r => !r.branch).flatMap(r => r.unlocks)])].filter(id => !sc.core.off.buildings.includes(id)), perks: [], gold: sc.trade.gold, caravan: null,
+    owned: [...new Set([...(sc.core.research ? sc.unlocked : [...sc.unlocked.filter(id => id !== 'desk'), ...RESEARCH.filter(r => !r.branch).flatMap(r => r.unlocks)]), ...sc.core.comforts.known])].filter(id => !sc.core.off.buildings.includes(id)), perks: [], gold: sc.trade.gold, caravan: null,
     charterTier: 1, charter: null, charterHours: 0, chartersDone: [],
     decisions: [], log: [], opinions: {}, status: 'playing', strain: 0, patience: sc.patience.on ? sc.patience.start : undefined, nextEventHour: 24 * 1.6, sites: [], rerolls: 0,
     errands: [], nextErrandId: 1, moodLog: [], ateOffTable: false, forbidden: [],
@@ -2988,7 +2991,7 @@ export function comfortsOf(w: World, c: Colonist): { key: string; label: string;
     { key: 'home', label: 'a cosy cottage', met: !!bed && bdef(bed).bedQuality === 'cozy' },
     { key: 'fun', label: 'fun this week', met: c.fun >= 50 },
     { key: 'drink', label: 'a drink this week', met: (c.drankOn ?? []).some(d => d >= day(w) - 6) },
-    { key: 'meal', label: 'a good meal today', met: c.goodMealAt != null && w.hour - c.goodMealAt <= 24 },
+    { key: 'meal', label: START.core.comforts.mealDays > 1 ? 'a good meal lately' : 'a good meal today', met: c.goodMealAt != null && w.hour - c.goodMealAt <= 24 * START.core.comforts.mealDays },
     { key: 'warm', label: winter ? 'a warm home' : 'fair weather', met: winter ? !!bed && !c.cold : true },
   ];
 }
@@ -3237,14 +3240,17 @@ function hourly(w: World) {
     if (c.activity === 'leisure' || c.activity === 'sulking' || c.activity === 'idle') {
       const tavern=buildingByUid(w,c.place);
       const atTavern=tavern?.built && tavern.def==='tavern';
+      // with drinks near (START.core.comforts), anyone at leisure in the evening has their one drink wherever they are; the
+      // tavern's own fun stays the tavern's
+      const anywhere = !atTavern && START.core.comforts.drinkAnywhere && h >= 18;
       // One paid serving per evening; later hours are ordinary social time.
       const serving=knows(w,'cellaring')?0.2:0.3;
-      if (atTavern && !c.drankTonight && drinkableTotal(w) + 1e-8 >= serving) {
-        const r = takeDrink(w, serving, 'drunk', c); c.fun += 18;
+      if ((atTavern || anywhere) && !c.drankTonight && drinkableTotal(w) + 1e-8 >= serving) {
+        const r = takeDrink(w, serving, 'drunk', c); c.fun += atTavern ? 18 : 9;
         if (r) {
           c.drankTonight = true;
           const d = day(w); c.drankOn = [...(c.drankOn ?? []).filter(x => x >= d - 6 && x !== d), d];
-          addMemory(w, c, 'ale', `Drank ${goodName(r)} at the tavern`, (DRINK_MOOD[r] ?? 6) + (has(c, 'tippler') ? 4 : 0) + (knows(w, 'cellaring') ? 2 : 0), 14);
+          addMemory(w, c, 'ale', `Drank ${goodName(r)}${atTavern ? ' at the tavern' : ' by the fire'}`, (DRINK_MOOD[r] ?? 6) + (has(c, 'tippler') ? 4 : 0) + (knows(w, 'cellaring') ? 2 : 0), 14);
           tasteMemory(w, c, r, 'tasteDrink');
         }
       } else c.fun += (c.activity === 'idle' ? 3 : 9) + (stage && h >= 18 ? 5 : 0) + (hasPerk(w, 'warmHearth') ? 1 : 0);

@@ -24,6 +24,11 @@ export interface Start {
      * warmth). Seen on each settler; nothing builds up behind the scenes.
      */
     wear: { on: boolean; byStanding: number[]; perComfort: number };
+    /**
+     * how near the comforts are: buildings known from the start (no blueprint needed), the cottage's cost (null: as in
+     * content.ts), a settler's evening drink anywhere instead of only at a tavern, and how many days a good meal counts
+     */
+    comforts: { known: string[]; cottage: Partial<Record<string, number>> | null; drinkAnywhere: boolean; mealDays: number };
     /** content left out of every run */
     off: { charters: string[]; buildings: string[]; events: string[]; perks: string[] };
   };
@@ -211,6 +216,7 @@ export const START: Start = {
     // the caravan was a quarter of all cards and worth nothing measurable (docs/core-game.md §8.2, §8.4)
     caravan: false,
     wear: { on: true, byStanding: [2, 6, 10], perComfort: 0.2 },
+    comforts: { known: [], cottage: null, drinkAnywhere: false, mealDays: 1 },
     off: {
       // one finale (the Hall: won more often and sooner); of the second charters, A varied table finished 53% on this map,
       // A good table overlaps Daily bread and Something hot, and Raise the roof was the slowest (core run, 360 maps)

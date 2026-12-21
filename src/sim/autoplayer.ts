@@ -2,7 +2,7 @@
 // It reads the active charter and plays towards it, the way a person would.
 import { WANT_BY_ID, WantId, BUILDING_BY_ID, BUILDINGS, CATEGORIES, CharterMetric, RESEARCH_BY_ID, EVENTS, ResourceId, MEALS, RAW_FOODS, RESOURCES, Recipe, InputKey, membersOf, recipeRate, LORE_BOOST, GUILD_BOOST, RENOWN, TIER, TIER_STAGE, SLOTS, FINALE_COLONISTS, JobKind, JOB_KINDS, renownFor } from './content';
 import { assess, Concern, defsOf, KIND_DEFS } from './advisor';
-import { isFocused, FOREMAN, canAbandon, patiencePerDay, workProgress, type Decision } from './world';
+import { isFocused, FOREMAN, canAbandon, patiencePerDay, workProgress, comfortsOf, type Decision } from './world';
 import { World, feastUnservedDrinks, feastUnservedMeals, orderedRecipes, costOf, tallyOf, renownOf, FEAST_MEALS, FEAST_DRINKS, workshopInputPlan, apply, alive, beds, mealTotal, sites, findSpot, CENTER, avgMood, built, MAP_SIZE, pathAt, terrainAt, T_WATER, bdef, workersAt, blockedReason, opinion, Building, Colonist, hourOfDay, charterProgress, buildingByUid, yieldIn, storageFree, storages, FOODS, GOODS, bedridden, foodTotal, currentRecipe, drinkTotal, siteOk, enabledRecipes, recipesOf, rerollCost, stockOf, usableHere, charterDef, charterHelpers, feastCheck, desks, researchLeft, edibleTotal, doorTile, centerOf, winterStores, storageCap, stored, lastDay, lastDayHours, remainingCost, seasonYield, recipeOn, spotOf, canPlace, coversPath, efficiencyAt, footprint, BUILD_MIN, BUILD_MAX, blockedGrid, storePrio, workHours, tradeOf, workPrio, wantMet, wantSupported } from './world';
 import { seasonOf } from './seasons';
 import { START } from './scenario';
@@ -115,6 +115,11 @@ function newKinds(w: World, id: string) {
   return goods.filter(r => !can(r, w.owned) && can(r, [...w.owned, id])).length;
 }
 const plannedUses = (w: World, input: ResourceId) => built(w).some(b => { const r = plannedRecipe(w, b); return !!r && Object.keys(r.inputs).some(k => membersOf(k as InputKey).includes(input)); });
+/** a cottage can go up with this much to spare: its cost as the scenario has it (planks, or wood alone when comforts are near) */
+function cottageOk(w: World, spare = 0) {
+  const c = BUILDING_BY_ID.cottage.cost as Record<string, number>;
+  return (c.fine ?? 0) <= 0 ? w.res.wood >= (c.wood ?? 0) + 10 + spare * 2 : stockOf(w, 'fine') >= (c.fine ?? 0) + spare;
+}
 const COMFORT_DRAFTS = ['cottage', 'tavern', 'brewery', 'ciderpress', 'pieoven'];
 const MOOD_BUILDINGS = ['tavern', 'brewery', 'ciderpress', 'pieoven', 'bathhouse', 'cottage', 'stage'];
 /**
@@ -835,7 +840,7 @@ export function charterChain(w: World): string[] {
  * Experiment switches for the balance tools. `advisor` makes the bot play from what's on screen (the complaint
  * panel) instead of its own rules; it's off by default because, so far, it plays worse (see the project doc).
  */
-export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, charterPlan: true, eventValues: true, moodAt: 45, comfortDraft: 0, off: [] as string[], skip: [] as string[] };
+export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, charterPlan: true, eventValues: true, moodAt: 45, comfortDraft: 0, comfortBuild: false, off: [] as string[], skip: [] as string[] };
 
 // ---------- Explaining the bot ----------
 /** the open charter's best work progress so far, and the hour it last grew, per world */
@@ -1249,7 +1254,7 @@ export function autoBuild(w: World, options: { construction?: boolean } = {}) {
     const pendingBeds = sites(w).reduce((n, b) => n + (BUILDING_BY_ID[b.def].beds ?? 0), 0);
     // a research desk early, so the study of kitchens and dining halls can start
     if (w.research && w.owned.includes('desk') && count('desk') === 0 && researchLeft(w).length) want.push('desk');
-    if (beds(w) + pendingBeds < pop + 1) want.push(w.owned.includes('cottage') && stockOf(w, 'fine') >= 10 && !saving.includes('planks') ? 'cottage' : 'leanto');
+    if (beds(w) + pendingBeds < pop + 1) want.push(w.owned.includes('cottage') && cottageOk(w) && !saving.includes('planks') ? 'cottage' : 'leanto');
     for (const id of clothingChain(w)) if (count(id) === 0) want.push(id);
     // what people are complaining about comes next, biggest complaint first
     for (const f of fixesOf(w)) if ('build' in f && f.build && w.owned.includes(f.build) && !want.includes(f.build)) want.push(f.build);
@@ -1265,7 +1270,13 @@ export function autoBuild(w: World, options: { construction?: boolean } = {}) {
     for (const id of charterHelpers(w.charter)) if (w.owned.includes(id) && count(id) === 0) want.push(id);
     // what settlers' wants call for: one of each, and a cottage for every homebody still in a shack
     for (const id of wantedBuildings(w)) if (w.owned.includes(id) && count(id) === 0 && !want.includes(id) && id !== 'cottage') want.push(id);
-    if (BOT.wants && w.owned.includes('cottage') && (unmetWants(w).homebody ?? 0) > 0 && stockOf(w, 'fine') >= 14 && !saving.includes('planks')) want.push('cottage');
+    if (BOT.wants && w.owned.includes('cottage') && (unmetWants(w).homebody ?? 0) > 0 && cottageOk(w, 4) && !saving.includes('planks')) want.push('cottage');
+    // the frontier's wear (BOT.comfortBuild): the comforts that ease it, once the colony has the basics and some wood over
+    if (BOT.comfortBuild && START.core.wear.on && count('kitchen') > 0 && count('dining') > 0) {
+      const met = (key: string) => alive(w).filter(c => comfortsOf(w, c).some(k => k.key === key && k.met)).length / Math.max(1, pop);
+      if (w.owned.includes('cottage') && met('home') < 0.9 && count('cottage') < Math.ceil(pop / 2) && cottageOk(w, 4) && !saving.includes('planks')) want.push('cottage');
+      if (met('drink') < 0.6) for (const id of ['orchard', 'ciderpress', 'brewery', 'tavern']) if (w.owned.includes(id) && count(id) === 0 && usableHere(w, id) && (id !== 'tavern' || DRINK_MAKERS.some(d => count(d) > 0))) want.push(id);
+    }
     for (const id of BLUEPRINT_PRIORITY.slice(0, 2)) if (w.owned.includes(id) && count(id) === 0) want.push(id);
     if (count('storehouse') === 0 && day(w) >= 3) want.push('storehouse');
     if (moodCharter(w) || ((!BOT.advisor || BOT.moodBlock) && avgMood(w) < BOT.moodAt)) {
@@ -1275,7 +1286,7 @@ export function autoBuild(w: World, options: { construction?: boolean } = {}) {
       if (count('statue') < 2 && !saving.includes('planks') && stockOf(w, 'fine') > 30) want.push('statue');
       if (count('lantern') < 3 && spare) want.push('lantern');
       // swap drafty shacks for cottages when planks allow
-      if (w.owned.includes('cottage') && count('cottage') < Math.ceil(pop / 2) + (BOT.smallColony && (w.charterTier ?? 1) >= 2 ? 1 : 0) && stockOf(w, 'fine') >= 14) want.unshift('cottage');
+      if (w.owned.includes('cottage') && count('cottage') < Math.ceil(pop / 2) + (BOT.smallColony && (w.charterTier ?? 1) >= 2 ? 1 : 0) && cottageOk(w, 4)) want.unshift('cottage');
     }
     // one of everything owned, except site gatherers nothing is waiting on yet
     const waitedOn = staffWants(w).drinks > 0 || staffWants(w).sawmill > 0 ? neededGatherers(w) : [];
@@ -1546,12 +1557,13 @@ export function staffPlan(w: World, explain = false): Map<number, number> {
   const serveFixes = () => { for (const f of fixesOf(w)) if ('staff' in f && !(BOT.rateStaffing && ['rawFood', 'woodcutter'].includes(f.staff))) { want[f.staff] = Math.max(want[f.staff] ?? 0, f.n); give(f.staff, f.n); } };
   // comforts already built get a person before the food and wood top-ups take everyone (BOT.comfortsFirst), or after them
   const comforts = () => {
-    if (BOT.comforts && built(w).some(b => b.def === 'tavern')) {
-      want.drinks = Math.max(want.drinks ?? 0, drinkTotal(w) < 25 ? 1 : 0); want.tavern = Math.max(want.tavern ?? 0, 1);
+    const tavernUp = built(w).some(b => b.def === 'tavern');
+    if (BOT.comforts && (tavernUp || (START.core.comforts.drinkAnywhere && built(w).some(b => DRINK_MAKERS.includes(b.def))))) {
+      want.drinks = Math.max(want.drinks ?? 0, drinkTotal(w) < 25 ? 1 : 0); if (tavernUp) want.tavern = Math.max(want.tavern ?? 0, 1);
       give('drinks', 1);
       // the gatherer the drink maker's best recipe waits on (an orchard for cider, a field for ale)
       for (const g of neededGatherers(w)) if (['orchard', 'field', 'apiary'].includes(g)) { want[g] = Math.max(want[g] ?? 0, 1); give(g, 1); }
-      give('tavern', 1);
+      if (tavernUp) give('tavern', 1);
     }
   };
   if (BOT.comfortsFirst) { stage = 'comforts'; comforts(); stage = 'food and wood top-ups'; }
