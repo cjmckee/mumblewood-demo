@@ -1154,7 +1154,8 @@ function canPay(w: World, effect: string) {
     case 'tollPay': return w.gold >= 30;
     case 'inspectorMeals': return mealTotal(w) >= 15 + alive(w).length;
     case 'blightBurn': return ['field', 'orchard'].some(id => built(w).some(b => b.def === id && workersAt(w, b.uid).length));
-    case 'deserterTake': return beds(w) > alive(w).length && w.strain < 10 && (!BOT.populationTargets || alive(w).length < [6, 11, 15][Math.min(2, w.charterTier - 1)]);
+    // a free skilled hand costs 10 patience: worth it with patience to spare and a bed for him
+    case 'deserterTake': return beds(w) > alive(w).length && w.strain < 10 && (w.patience == null || w.patience > 50) && (!BOT.populationTargets || alive(w).length < [6, 11, 15][Math.min(2, w.charterTier - 1)]);
     case 'authorHost': return mealTotal(w) >= alive(w).length * 2;
     // strain trades: worth it once strain bites, if the larder or woodpile can spare it
     case 'lettersRead': return edibleTotal(w) >= 15 + alive(w).length * 2;

@@ -474,8 +474,8 @@ export const EVENTS: EventDef[] = [
     ] },
   { id: 'wedding', tier: 'minor', cost: 0, title: 'A wedding is proposed', text: 'A couple wants to make it official. Everyone is invited, whether they like it or not.', requires: 'couple',
     options: [
-      { label: 'Host it (8 meals, 5 drinks)', detail: 'Everyone +7 mood for 2 days, and strain eases by 10%.', effect: 'wedding', needs: { meal: 8, drink: 5 }, short: 'The couple elopes instead (−8 mood for 2 days).' },
-      { label: 'Elope quietly', detail: 'The couple is −8 mood for 2 days.', effect: 'elope' },
+      { label: 'Host it (8 meals, 5 drinks)', detail: 'Everyone +7 mood for 2 days.', effect: 'wedding', needs: { meal: 8, drink: 5 }, short: 'The couple elopes instead (−10 mood for 3 days).' },
+      { label: 'Elope quietly', detail: 'The couple is −10 mood for 3 days.', effect: 'elope' },
     ] },
   { id: 'frogs', tier: 'minor', cost: 2, title: 'It is raining frogs', text: 'Small, confused frogs. Some settlers find it delightful. Others are holding umbrellas very tightly.',
     options: [
@@ -514,8 +514,8 @@ export const EVENTS: EventDef[] = [
     ] },
   { id: 'taxman', tier: 'moderate', cost: 8, title: 'The Crown’s tax collector', text: 'A man in a very tall hat has come to count things. He has a ledger, a quill, and no sense of humour.',
     options: [
-      { label: 'Pay the levy (12 gold)', detail: 'He tips the hat and leaves.', effect: 'taxPay', needs: { gold: 12 }, short: 'He takes 20 food instead, and everyone is −3 mood for 2 days.' },
-      { label: 'Hide the valuables', detail: 'He takes 20 food instead, and everyone is −3 mood for 2 days.', effect: 'taxHide' },
+      { label: 'Pay the levy (12 gold)', detail: 'He tips the hat and leaves.', effect: 'taxPay', needs: { gold: 12 }, short: 'He takes 20 food, reports you to the Crown (−8 patience), and everyone is −3 mood for 2 days.' },
+      { label: 'Hide the valuables', detail: 'He takes 20 food and reports you to the Crown: −8 patience, and everyone −3 mood for 2 days.', effect: 'taxHide' },
     ] },
   { id: 'busker', tier: 'minor', cost: 0, title: 'Buskers at the hearth', text: 'Two fiddlers and a man with a spoon are playing for coins. The spoon man is surprisingly good.',
     options: [
@@ -525,13 +525,13 @@ export const EVENTS: EventDef[] = [
   // ---- bigger trouble and the seasons' own events ----
   { id: 'tollGang', tier: 'major', cost: 25, title: 'A goblin toll gang', text: 'Six goblins with a barrier pole have set up across the road. They insist the road is theirs. One of them has a very small crown.',
     options: [
-      { label: 'Pay the toll (30 gold)', detail: 'They lift the pole and wave you through, smugly.', effect: 'tollPay', needs: { gold: 30 }, short: 'They smash up a workshop, and everyone is −3 mood for 2 days.' },
-      { label: 'Bar the gates', detail: 'They smash up a workshop before they get bored, and everyone is −3 mood for 2 days.', effect: 'tollRefuse' },
+      { label: 'Pay the toll (30 gold)', detail: 'They lift the pole and wave you through, smugly.', effect: 'tollPay', needs: { gold: 30 }, short: 'They smash up a workshop and hurt whoever stands in the way; everyone −3 mood for 2 days.' },
+      { label: 'Bar the gates', detail: 'They smash up a workshop and hurt whoever stands in the way. Everyone −3 mood for 2 days.', effect: 'tollRefuse' },
     ] },
   { id: 'inspector', tier: 'major', cost: 20, seasons: ['autumn'], title: 'The Crown\u2019s inspector', text: 'An inspector with a clipboard has come to see whether the colony is "worth the paperwork". He is hungry and corruptible, in that order.',
     options: [
-      { label: 'Feed his retinue (15 meals)', detail: 'He writes something positive, probably. Strain eases by 5%.', effect: 'inspectorMeals', needs: { meal: 15 }, short: 'He leaves unimpressed: strain +6, everyone −3 mood.' },
-      { label: 'Slip him 25 gold', detail: 'The clipboard is put away.', effect: 'inspectorGold', needs: { gold: 25 }, short: 'He leaves unimpressed: strain +6, everyone −3 mood.' },
+      { label: 'Feed his retinue (15 meals)', detail: 'He writes something positive, probably: +10 patience.', effect: 'inspectorMeals', needs: { meal: 15 }, short: 'He leaves unimpressed: −15 patience, everyone −3 mood.' },
+      { label: 'Slip him 25 gold', detail: 'The clipboard is put away.', effect: 'inspectorGold', needs: { gold: 25 }, short: 'He leaves unimpressed: −15 patience, everyone −3 mood.' },
     ] },
   { id: 'blight', tier: 'moderate', cost: 12, seasons: ['autumn'], requires: 'crops', title: 'Blight in the rows', text: 'Black spots on the leaves of the fields and the orchard. The old-timers say burn it. The young ones say it looks fine.',
     options: [
@@ -540,8 +540,8 @@ export const EVENTS: EventDef[] = [
     ] },
   { id: 'deserter', tier: 'moderate', cost: 8, title: 'A deserter at the gate', text: 'A soldier who has "retired early" from the Crown\u2019s army asks to stay. There is a bounty on his head, and he is very good with a saw.',
     options: [
-      { label: 'Take him in', detail: 'A skilled settler joins for free. Strain rises by 3: people talk.', effect: 'deserterTake' },
-      { label: 'Turn him in', detail: '+20 gold bounty. Everyone is −2 mood for a day.', effect: 'deserterTurn' },
+      { label: 'Take him in', detail: 'A skilled settler joins for free. The Crown hears of it: −10 patience.', effect: 'deserterTake' },
+      { label: 'Turn him in', detail: '+20 gold bounty. Everyone is −4 mood for 2 days.', effect: 'deserterTurn' },
     ] },
   { id: 'author', tier: 'minor', cost: 0, title: 'A travelling author', text: 'A famous author is writing a book about the frontier and would like to stay a night. She asks a great many questions about the toilets.',
     options: [

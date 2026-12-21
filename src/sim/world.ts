@@ -1031,7 +1031,7 @@ export function patienceDaysLeft(w: World): number | null {
   for (; left > 0 && h < 24 * 99; h++) left -= p.drain * tier * (p.ramp > 0 ? 1 + Math.max(0, (w.hour + h) / 24 - 1) / p.ramp : 1) / 24;
   return h / 24;
 }
-export type PatienceCause = 'waiting' | 'death' | 'left' | 'abandon' | 'third' | 'charter';
+export type PatienceCause = 'waiting' | 'death' | 'left' | 'abandon' | 'third' | 'charter' | 'event';
 /** change the Crown's patience (kept within 0–100) and note what moved it */
 function movePatience(w: World, n: number, cause: PatienceCause) {
   if (w.patience == null) return;
@@ -1886,7 +1886,7 @@ function applyEventEffect(w: World, effect: string) {
       } else { addLog(w, 'There wasn’t enough for a party, so the couple elopes.', 'bad'); applyEventEffect(w, 'elope'); }
       break;
     }
-    case 'elope': for (const c of alive(w)) if (c.partner != null) addMemory(w, c, 'elope', 'We had to elope', -8, 48); break;
+    case 'elope': for (const c of alive(w)) if (c.partner != null) addMemory(w, c, 'elope', 'We had to elope', -10, 72); break;
     case 'frogFish': w.res.fish += 15; everyone(w, 'frogs', 'Frogs. In my boots.', -5, 24, c => has(c, 'grumbler')); addLog(w, 'Fifteen frogs are filed under "fish". Nobody asks questions.'); break;
     case 'frogHide': everyone(w, 'frogs', 'Stuck inside during the frog rain', -2, 24); break;
     case 'outhouseFix':
@@ -1941,7 +1941,7 @@ function applyEventEffect(w: World, effect: string) {
       if (spend(w, 12, 'tax')) addLog(w, 'The tax collector counts the coins twice, tips his hat and leaves.');
       else { addLog(w, 'There aren’t 12 gold in the whole colony. The tax collector helps himself to the larder instead.', 'bad'); applyEventEffect(w, 'taxHide'); }
       break;
-    case 'taxHide': takeFood(w, 20); everyone(w, 'taxman', 'The tax collector went through our things', -3, 48); addLog(w, 'The tax collector finds the food, if not the valuables, and takes 20 of it.', 'bad'); break;
+    case 'taxHide': takeFood(w, 20); everyone(w, 'taxman', 'The tax collector went through our things', -3, 48); movePatience(w, -8, 'event'); addLog(w, 'The tax collector finds the food, if not the valuables, takes 20 of it, and writes to the Crown. Patience −8.', 'bad'); break;
     case 'tollPay':
       if (spend(w, 30, 'toll')) addLog(w, 'The goblins lift the pole with a flourish and a bow. One of them gives you a receipt.');
       else { addLog(w, 'There isn\u2019t 30 gold. The goblins take it personally.', 'bad'); applyEventEffect(w, 'tollRefuse'); }
@@ -1949,30 +1949,36 @@ function applyEventEffect(w: World, effect: string) {
     case 'tollRefuse': {
       const b = wreckable(w);
       everyone(w, 'goblins', 'Goblins wrecked the place', -3, 48);
-      addLog(w, `The goblins storm the colony${b ? ` and smash up the ${bdef(b).name.toLowerCase()}` : ''}, then leave, singing.`, 'bad');
+      // someone stands in the way: whoever is out and about, healthy, takes a beating
+      const hurt = alive(w).filter(c => !c.illness && !c.settling);
+      const who = hurt.length ? hurt[Math.floor(nextRand(w) * hurt.length)] : undefined;
+      if (who) fallIll(w, who, 'bruised');
+      addLog(w, `The goblins storm the colony${b ? ` and smash up the ${bdef(b).name.toLowerCase()}` : ''}${who ? `, and ${first(who)} is beaten black and blue` : ''}, then leave, singing.`, 'bad');
       if (b) wreck(w, b);
       break;
     }
     case 'inspectorMeals':
-      if (mealTotal(w) >= 15) { let n = 15; for (const r of MEALS) { const t = Math.min(w.res[r], n); w.res[r] -= t; flow(w, `${r}:-inspector`, t); n -= t; } reconcileStock(w); const e = ease(w, 0.05); addLog(w, `The inspector eats well and writes "promising".${e ? ` Strain eases by ${e}.` : ''}`, 'good'); }
+      if (mealTotal(w) >= 15) { let n = 15; for (const r of MEALS) { const t = Math.min(w.res[r], n); w.res[r] -= t; flow(w, `${r}:-inspector`, t); n -= t; } reconcileStock(w); const e = ease(w, 0.05); movePatience(w, 10, 'event'); addLog(w, `The inspector eats well and writes "promising". Patience +10.${e ? ` Strain eases by ${e}.` : ''}`, 'good'); }
       else applyEventEffect(w, 'inspectorFail');
       break;
     case 'inspectorGold':
       if (spend(w, 25, 'inspector')) addLog(w, 'The inspector pockets the gold and admires the view for a while.');
       else applyEventEffect(w, 'inspectorFail');
       break;
-    case 'inspectorFail': addStrain(w, 6); everyone(w, 'inspector', 'The inspector was rude about us', -3, 24); addLog(w, START.core.strain ? 'The inspector leaves unimpressed and says so loudly. Strain rises by 6.' : 'The inspector leaves unimpressed and says so loudly.', 'bad'); break;
+    case 'inspectorFail': addStrain(w, 6); everyone(w, 'inspector', 'The inspector was rude about us', -3, 24); movePatience(w, -15, 'event'); addLog(w, `The inspector leaves unimpressed and says so loudly, in writing, to the Crown. Patience −15.${START.core.strain ? ' Strain rises by 6.' : ''}`, 'bad'); break;
     case 'blightBurn': for (const r of ['grain', 'apples'] as ResourceId[]) w.res[r] = Math.max(0, w.res[r] - 20); reconcileStock(w); addLog(w, 'The blighted rows are burned. The smoke smells of regret and slightly of toast.'); break;
     case 'blightWait': addEffect(w, 'blight', 'Blight', ['field', 'orchard'], 0.5, 5); addLog(w, 'The blight spreads. Fields and orchards bring in half for 5 days.', 'bad'); break;
     case 'deserterTake': {
       const names = new Set(w.colonists.map(x => first(x)));
       const n = makeColonist(w, names); skilled(w, n); delete n.fee; n.joinedDay = day(w);
-      n.settling = true; w.colonists.push(n); assignBeds(w);
+      if (START.core.recruitCard) n.settling = true; else w.foremanDue = true;
+      w.colonists.push(n); assignBeds(w);
       w.stats.peakPop = Math.max(w.stats.peakPop, alive(w).length);
-      addStrain(w, 3); addLog(w, `${n.name} unpacks a saw and a false name. People talk.${START.core.strain ? ' Strain rises by 3.' : ''}`);
+      addStrain(w, 3); movePatience(w, -10, 'event');
+      addLog(w, `${n.name} unpacks a saw and a false name. Word reaches the Crown: patience −10.${START.core.strain ? ' Strain rises by 3.' : ''}`);
       break;
     }
-    case 'deserterTurn': earn(w, 20, 'bounty'); everyone(w, 'deserter', 'We turned a man in', -2, 24); addLog(w, 'The deserter is handed over. The bounty is 20 gold. Nobody feels great about it.'); break;
+    case 'deserterTurn': earn(w, 20, 'bounty'); everyone(w, 'deserter', 'We turned a man in', -4, 48); addLog(w, 'The deserter is handed over. The bounty is 20 gold. Nobody feels great about it.'); break;
     case 'authorHost':
       if (mealTotal(w) >= 5) { let n = 5; for (const r of MEALS) { const t = Math.min(w.res[r], n); w.res[r] -= t; n -= t; } reconcileStock(w); everyone(w, 'author', 'A famous author stayed', 3, 24); const e = ease(w, 0.08); addLog(w, `The author reads a chapter aloud by the hearth. It is mostly about the toilets.${e ? ` Strain eases by ${e}.` : ''}`, 'good'); }
       else addLog(w, 'There aren\u2019t 5 meals to spare. The author moves on to a better-stocked chapter.');
@@ -2986,6 +2992,17 @@ export function comfortsOf(w: World, c: Colonist): { key: string; label: string;
     { key: 'warm', label: winter ? 'a warm home' : 'fair weather', met: winter ? !!bed && !c.cold : true },
   ];
 }
+/**
+ * What the frontier takes off a colonist's mood: strain (when the game has it), or the frontier's wear (START.core.wear),
+ * which grows with the town's standing. Each comfort met takes a share off; stoics feel half.
+ */
+export function frontierWear(w: World, c: Colonist): number {
+  const met = comfortsOf(w, c).filter(k => k.met).length, stoic = has(c, 'stoic') ? 0.5 : 1;
+  if (START.core.strain) return w.strain * stoic * (1 - START.comforts.ease * met);
+  const wear = START.core.wear;
+  if (!wear.on) return 0;
+  return (wear.byStanding[Math.min(wear.byStanding.length - 1, standingOf(w))] ?? 0) * stoic * Math.max(0, 1 - wear.perComfort * met);
+}
 function computeThoughts(w: World, c: Colonist): Thought[] {
   const t: Thought[] = [];
   const add = (label: string, value: number) => { if (value !== 0) t.push({ label, value: Math.round(value * 10) / 10 }); };
@@ -3033,7 +3050,7 @@ function computeThoughts(w: World, c: Colonist): Thought[] {
   else if (c.beauty >= 2) add('Pleasant surroundings', 2);
   else if (c.beauty <= -1.2) add('Ugly surroundings', -3);
   // comforts shield against the frontier (claude/mumblewood-mood-boost.md): each one met eases the strain felt by 10%
-  const strain = w.strain * (has(c, 'stoic') ? 0.5 : 1) * (1 - START.comforts.ease * comfortsOf(w, c).filter(k => k.met).length);
+  const strain = frontierWear(w, c);
   if (strain >= 1) add('The frontier wears on me', -strain);
   if (START.wants.on) for (const id of c.wants ?? []) { const d = WANT_BY_ID[id]; if (wantMet(w, c, id)) add(d.met, START.wants.met); else add(d.unmet, -wantPenalty(w)); }
   for (const m of c.memories) add(m.label, m.value);

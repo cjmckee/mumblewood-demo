@@ -16,6 +16,12 @@ export interface Start {
     research: boolean;
     /** newcomers come on a card to choose from; off: they arrive on their own */
     recruitCard: boolean;
+    /**
+     * the frontier's wear, in place of strain: a mood cost on everyone that grows with the town's standing (camp,
+     * settlement, village), eased by each comfort a settler has (a cosy home, fun, a drink this week, a good meal today,
+     * warmth). Seen on each settler; nothing builds up behind the scenes.
+     */
+    wear: { on: boolean; byStanding: number[]; perComfort: number };
     /** content left out of every run */
     off: { charters: string[]; buildings: string[]; events: string[]; perks: string[] };
   };
@@ -200,6 +206,7 @@ export const START: Start = {
     strain: false,
     research: false,
     recruitCard: false,
+    wear: { on: true, byStanding: [2, 6, 10], perComfort: 0.2 },
     off: {
       // one finale (the Hall: won more often and sooner); of the second charters, A varied table finished 53% on this map,
       // A good table overlaps Daily bread and Something hot, and Raise the roof was the slowest (core run, 360 maps)

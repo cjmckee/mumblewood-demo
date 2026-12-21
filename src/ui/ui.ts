@@ -8,7 +8,7 @@ import {
   costOf, researchLeft, researchStillNeeds, desks, feastCheck, mealTotal, drinkTotal,
   strainPerDay, footprint, standingOf, yieldIn, BREAKING, GRUMBLE, breakPoint, breakKindFor, inspired, STANDINGS, NeedKey, winterFuelPerDay,
   sellPrice, renownOf, pavilionOf, larderOf, FEAST_MEALS, charterCounted, charterRequirements, basicsDone, researchOpen, edibleTotal, storePrio, colonyName, nameFrom, NAME_MAX, wantMet, wantPenalty, wantSupported, wantGap, tradeOf, TRADE_DEFS, workPrio, hasWork,
-  comfortsOf, draftSteps, patiencePerDay, patienceDaysLeft, canAbandon, runAccount,
+  comfortsOf, frontierWear, draftSteps, patiencePerDay, patienceDaysLeft, canAbandon, runAccount,
 } from '../sim/world';
 import { charterPreview, metricRoutes, Route, draftLeadsTo, finalePlan } from '../sim/charterplan';
 import { START, SEASONS, Season } from '../sim/scenario';
@@ -1073,7 +1073,7 @@ export class UI {
       <p class="prefs">${icon('coats')} ${(c.coatHours ?? 0) > 0 ? `${c.coatStoredAt != null ? 'Coat stored' : 'Warm coat'} · ${Math.ceil(c.coatHours! / 24)} days of wear` : 'No coat'} <button type="button" class="text-link" data-act="source" data-arg="coats">Coat supply →</button></p>
       <h3 id="person-jobs">Work <small class="muted">· now ${esc(nowDoing(w, c))}</small></h3>${prioRow(w, c)}<p class="muted hint">1 first · 4 last · blank never${w.foreman ? (c.handSet ? ` · ${HAND_GLYPH} set by you <button type="button" class="text-link" data-act="hand-back" data-arg="c:${c.id}">Hand back to the foreman</button>` : ' · the foreman sets this; tap a number to set it yourself') : ''}</p>
       ${(c.wants ?? []).length ? `<h3>Wants</h3><p class="traits wants">${wantChips(w, c)}</p>` : ''}
-      <h3>Mood <small class="muted">→ ${Math.round(c.moodTarget)}</small></h3><ul class="thoughts">${thoughts || '<li class="muted">Nothing on their mind.</li>'}</ul>${START.core.strain ? comfortLine(w, c) : ''}
+      <h3>Mood <small class="muted">→ ${Math.round(c.moodTarget)}</small></h3><ul class="thoughts">${thoughts || '<li class="muted">Nothing on their mind.</li>'}</ul>${START.core.strain || START.core.wear.on ? comfortLine(w, c) : ''}
       <details data-key="skills"><summary>Skills</summary><p class="prefs">♥ ${JOB_NAMES[c.likes]} · × ${JOB_NAMES[c.dislikes]}${tasteLine(c)} · hunger ${Math.round(c.hunger)} · fun ${Math.round(c.fun)}</p><div class="skills">${skillKinds(c).map(k => `<div class="skill${k === c.likes ? ' fav' : ''}"><span>${SKILL_NAMES[k]}</span><i><b style="width:${c.skills[k] * 10}%"></b></i><em>${Math.floor(c.skills[k])}</em></div>`).join('')}</div></details>
       <details data-key="traits"><summary>Traits · joined day ${c.joinedDay}</summary><div class="traits">${traits}</div></details>
       <details data-key="relationships"><summary>Friends & rivals</summary><div class="rels">${rel}</div></details>
@@ -1626,7 +1626,7 @@ export class UI {
   }
 }
 
-const PATIENCE_LABELS: Record<string, string> = { waiting: 'Days passing', death: 'Settlers who died', left: 'Settlers who left', abandon: 'Charters given up', third: 'Charter progress', charter: 'Charters finished' };
+const PATIENCE_LABELS: Record<string, string> = { waiting: 'Days passing', death: 'Settlers who died', left: 'Settlers who left', abandon: 'Charters given up', third: 'Charter progress', charter: 'Charters finished', event: 'Visitors and their reports' };
 /** the run so far: where the Crown's patience went and came from, and each charter's days (runAccount) */
 function accountList(w: World, heading: string) {
   if (w.patience == null) return '';
@@ -1667,7 +1667,8 @@ function draftLine(steps: ReturnType<typeof draftSteps>) {
 /** the comforts that ease the frontier's wear: which this colonist has, and how much they take off */
 function comfortLine(w: World, c: Colonist) {
   const ks = comfortsOf(w, c), n = ks.filter(k => k.met).length;
-  return `<p class="comforts" title="Each comfort cuts strain on them by ${Math.round(START.comforts.ease * 100)}%">Comforts ${n}/${ks.length}: ${ks.map(k => `<span class="${k.met ? 'ok' : 'miss'}">${k.met ? '✓' : '✗'} ${k.label}</span>`).join(' ')}</p>`;
+  const share = START.core.strain ? START.comforts.ease : START.core.wear.perComfort, wear = Math.round(frontierWear(w, c));
+  return `<p class="comforts" title="Each comfort cuts the frontier's wear on them by ${Math.round(share * 100)}%">Comforts ${n}/${ks.length}${wear >= 1 ? ` · the frontier −${wear}` : ''}: ${ks.map(k => `<span class="${k.met ? 'ok' : 'miss'}">${k.met ? '✓' : '✗'} ${k.label}</span>`).join(' ')}</p>`;
 }
 
 let currentUI: UI | null = null;

@@ -13,6 +13,9 @@ export function charterCompletionCard(w: World, d: Extract<Decision, { kind: 'ch
   const changes: { key: NeedKey; title: string; text: string }[] = [
     { key: 'shelter', title: 'Better homes', text: tier === 1 ? 'People still in a shack now feel it a little (−1). A cottage keeps them happy.' : 'A village expects better than a shack (−2). A cottage keeps them happy.' },
   ];
+  // the frontier's wear rises with the town's standing: say so, with what eases it
+  const wear = START.core.wear, wearAt = (st: number) => wear.byStanding[Math.min(st, wear.byStanding.length - 1)] ?? 0;
+  if (!START.core.strain && wear.on && wearAt(tier) > wearAt(tier - 1)) changes.push({ key: 'evenings', title: 'The frontier wears harder', text: `Up to −${wearAt(tier)} mood on everyone (was −${wearAt(tier - 1)}). Each comfort a settler has takes ${Math.round(wear.perComfort * 100)}% off: a cottage, fun, a drink this week, a good meal today, warmth.` });
   const penalty = (st: number) => START.wants.unmet[Math.min(st, START.wants.unmet.length - 1)];
   const wants = START.wants.on && penalty(tier) !== penalty(tier - 1) ? `<p class="cc-wants">Personal wants affect mood directly: <b>−${penalty(tier)} per unmet want</b> (previously −${penalty(tier - 1)}).</p>` : '';
   return `<div class="card-wrap charter-celebration">
