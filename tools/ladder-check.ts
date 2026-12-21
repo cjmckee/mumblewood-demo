@@ -4,6 +4,9 @@
 import assert from 'node:assert/strict';
 import { BUILDINGS, MEAL_MOOD, DRINK_MOOD, TIER, TIER_MOOD, TIER_STAGE, TIER_RANK, TRADERS, membersOf, InputKey, ResourceId, SiteId, SITES, tradeable, CATEGORIES, MEALS, DRINKS, BASE_RATE, STAR_MULT, BuildingDef, GoodTier, RESOURCES } from '../src/sim/content';
 import { createWorld, DRINK_SITES, findSpot, apply, alive, runHours, reconcileStock, debugGrow, siteOk, World, Building } from '../src/sim/world';
+import { START } from '../src/sim/scenario';
+// this check is about the whole content library across every map, not the core game's one map and smaller set
+Object.assign(START.core, { mapSeed: null, off: { ...START.core.off, buildings: [], charters: [] } });
 
 let n = 0; const ok = (cond: unknown, msg: string) => { assert(cond, msg); n++; };
 const FOOD = [...MEALS, ...DRINKS];

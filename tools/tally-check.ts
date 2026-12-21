@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import { CHARTERS, BUILDINGS, MEALS, CATEGORIES, TIER, ResourceId, SiteId, InputKey, membersOf, CharterMetric, atLeast } from '../src/sim/content';
 import { createWorld, DRINK_SITES, apply, alive, runHours, debugGrow, reconcileStock, flow, tallyOf, renownOf, charterProgress, findSpot, siteOk, FEAST_MEALS, FEAST_DRINKS, World, recipesOf, recipeOn } from '../src/sim/world';
 import { autoBuild, autoFoodRules, ROUTE_AVOID } from '../src/sim/autoplayer';
+import { START } from '../src/sim/scenario';
+// this check is about the whole content library across every map, not the core game's one map and smaller set
+Object.assign(START.core, { mapSeed: null, off: { ...START.core.off, buildings: [], charters: [] } });
 
 let n = 0; const ok = (cond: unknown, msg: string) => { assert(cond, msg); n++; };
 const clear = (w: World) => { while (w.decisions.length) apply(w, { type: 'resolve', option: 99 }); };

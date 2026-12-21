@@ -1,8 +1,8 @@
 # Mumblewood
 
 A comedic fantasy-frontier colony sim with roguelite drafting, inspired by Against the Storm and RimWorld.
-Each run is one settlement: draft buildings and settlers, keep everyone fed and happy, and finish three
-charters from the Crown before frontier strain wears the colony down.
+Each run is one settlement: draft buildings, keep everyone fed and happy, and finish three
+charters from the Crown before its patience runs out. The core game is set in `START.core` (docs/core-game.md).
 
 ## Run it
 
@@ -41,6 +41,7 @@ npx tsx tools/compare-runs.ts dist/personas/A.json dist/personas/B.json   # two 
 npx tsx tools/force-charter.ts tasting 120   # take one charter wherever offered and follow it: drafts, buildings, what was served, where it stalls
 npx tsx tools/what-decides.ts expert-foreman 240   # what goes with a win: events by day 15, state on days 5, 10 and 15
 npx tsx tools/account-check.ts  # the run account: patience changes by cause add up to the meter; each charter logged with its days
+npx tsx tools/core-check.ts     # the core game (docs/core-game.md): one map, no strain or research, newcomers without a card, one finale, left-out content never appears
 npx tsx tools/fever-check.ts  # the flu comes as a choice: food for the road (one ill) or a bed (15 gold, two or three ill)
 npx tsx tools/patience-check.ts  # the Crown's patience (drain, refills, costs, recall) and abandoning a charter (swap offer, no free draft)
 npx tsx tools/playlog.ts metrics logs.json   # a player's play log (__game.downloadPlaylogs() in the browser): replay it and place it among the personas

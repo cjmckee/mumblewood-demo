@@ -4,6 +4,9 @@ import { createWorld, debugGrow, apply, findSpot, alive, runHours, reconcileStoc
 import { CLOTHING } from '../src/sim/content';
 import { seasonOf, seasonOn } from '../src/sim/seasons';
 import { loadSave, saveWorld } from '../src/save';
+import { START } from '../src/sim/scenario';
+// the clothing chain and the maps with good soil it needs are out of the core game: this check puts them back
+Object.assign(START.core, { mapSeed: null, off: { ...START.core.off, buildings: [] } });
 const clear = (w: World) => { while (w.decisions.length) apply(w, { type: 'resolve', option: 99 }); };
 const run = (w: World, hours: number) => { for (let h=0;h<hours;h++) { clear(w); runHours(w,1); } };
 function put(w: World, id: string) {

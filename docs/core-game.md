@@ -5,6 +5,13 @@ difficulty, says what the game is, lists every decision the player makes, and pr
 has been built. The numbers come from bot runs (`docs/pacing-difficulty-plan.md`). The player types in those runs are
 assumptions, since there are no playtests.
 
+## Update: the core game is built (branch `claude/core-game`)
+
+Everything in §4 is built behind one switch block, `START.core` in `src/sim/scenario.ts`, so each part can be turned back
+on to compare. §7 has what it measured. In one line: runs are shorter and calmer, with 24 cards instead of 33, and every
+player type wins more. But careful play now barely beats careless play, and settlers are hardly ever lost. The next
+step is to put pressure back on purpose, one decision at a time.
+
 ## 0. Scope: what is out until the core is fun
 
 - **One settlement.** No region map, no veterans, no unlocks, no rival colonies.
@@ -17,22 +24,28 @@ assumptions, since there are no playtests.
 
 ## 1. Baseline: what to keep from the last week of changes
 
-*Pending: comparison runs are in progress.* The question: the expert won 77–87% before this branch and 69% now. How
-much of that drop is the rules (the patience clock, measuring to day 45 instead of 60, charter changes), and how much
-is the earlier figure coming from 30 easy maps? Three runs answer it, each on the same 360 maps:
+The expert seemed to win 77–87% before the pacing work and 69% after it. That earlier figure came from 30 maps that
+turned out to be easy. On the same 360 maps, to day 60:
 
-1. The game as it was when the foreman was added (before the clock), to day 60.
-2. The current game, to day 60.
-3. The current game with the clock off, to day 60.
+| Player type | Before the clock (foreman commit) | With the clock (pacing branch) |
+| --- | ---: | ---: |
+| expert (foreman) | 69% | 73% |
+| engaged | 55% | 65% |
+| casual | 44% | 53% |
+| novice | 31% | 50% |
 
-What the branch added, and the proposed verdict once the numbers are in:
+Every type wins as often or more often with the pacing branch's changes, and sooner: winning runs end around day 32
+instead of day 50. Nothing was blocking the bots. (A third run, the clock switched off, was stopped by its time limit
+and isn't in this table.)
+
+What the pacing branch added, and the verdict:
 
 | Change | What it does | Proposed verdict |
 | --- | --- | --- |
 | Foreman | The game staffs jobs and sets recipes for the current charter | Keep: biggest single gain for human-like players (§2 of the plan) |
-| Patience clock | A loss meter that drains with time and refills on charters | Keep one loss meter; this or strain (§4.1) |
+| Patience clock | A loss meter that drains with time and refills on charters | Keep, as the one loss meter (§4.1) |
 | Abandoning a charter | Swap a stuck charter for another, at a patience cost | Question: a rare, hard-to-judge choice |
-| Shorter charter goals, recruits every 2 days | Shorter run | Keep if the baseline shows they don't cost the expert |
+| Shorter charter goals, recruits every 2 days | Shorter run | Keep: the baseline shows no cost |
 | Flu card | A choice before each outbreak | Keep: turned the biggest luck swing into a decision |
 | Patience ledger | The end screen says why a run was lost | Keep: no effect on play, only clarity |
 | Variety charters fixed | Helpers point at the next building in the chain | Keep, or cut those charters (§4.6) |
@@ -124,10 +137,71 @@ Each item is one change, measured on its own before the next.
    can the player see the best answer, do careful players do better? Win rate is checked on 360 runs.
 4. Only then tune pacing and the clock to the target run length.
 
-## 6. Questions for you
+## 6. Questions for you (the branch uses the defaults in §7 until you say otherwise)
 
 - Are the four pillars right? Is anything missing about what makes it fun?
 - Hall or Long Table, if only one finale?
 - Strain: fold into patience, or drop?
 - Research and cornerstones: merge them, or keep one?
 - Which drinks (and so which sites) should the one map have?
+
+## 7. What the core-game branch does, and what it measured
+
+### Built
+
+| Part | How | Default chosen (open questions in §6) |
+| --- | --- | --- |
+| One map | The map has its own seed; a run's seed rolls only the dice (settlers, events, offers) | Map 325679: an apple grove and a clay bank. That site pair had the best win rates for every type |
+| One loss meter | Strain doesn't rise; the strain meter, comforts and strain cornerstones are hidden | Strain off |
+| One finale | The Long Table is never offered; the Hall can't be abandoned for nothing | The Crown's Hall: won 71–80% when picked against 50–67%, about 3 days quicker |
+| No research | Its six basic buildings are known from day 1; no desk, no research tab | Research off; cornerstones stay |
+| Newcomers arrive on their own | No recruit card and no arrival card; a log line names them | One newcomer per recruit slot |
+| Fewer charters | Left out: A varied table (finished 53% on this map), A good table (overlaps Daily bread and Something hot), Raise the roof (slowest) | 4 first charters, 4 second, 1 finale |
+| Fewer buildings | Left out: the clothing chain (never drafted in 120 runs), supper house, mushroom cellar, stage, bathhouse (drafted in under 10 of 120), bench and statue (never built) | 29 buildings on this map, from 46 |
+| Fewer events | Left out: ten whose answer barely matters | Kept: the flu, the tax collector, the toll gang, the inspector, blight, the deserter, the wedding |
+
+Wants that only a left-out building could meet (bather, music lover) are no longer rolled. Without the supper house, every quality meal now
+goes through the pie oven: one route, not two. Nothing in the core game asks for a quality meal (the Hall asks for good
+meals), so this costs nothing yet. It would matter if a charter came to need one. Suites that test a
+switched-off system, or the whole content library across maps, switch it back on for themselves;
+`tools/core-check.ts` checks the core game. All 50 simulation suites, the type check and the five browser checks pass.
+
+### Measured (360 runs per type, to day 45)
+
+| Player type | Pacing branch | Core, first pass | Core game |
+| --- | ---: | ---: | ---: |
+| expert (foreman) | 69% | 84% | 80% |
+| engaged | 59% | 80% | 80% |
+| casual | 44% | 69% | 79% |
+| novice | 43% | 60% | 72% |
+| win day (median) | about 32 | about 30 | about 30 |
+| cards a run | 33 | 24 | 24 |
+| settlers who leave, a run | 0.4–0.6 | 0.05–0.09 | 0.04–0.06 |
+| deaths, a run | 0.1–0.2 | 0.01–0.06 | 0.00–0.05 |
+
+"First pass" is the core game before the charters and buildings were cut. Cutting A varied table is most of the jump
+for casual and novice players: picking by the headline, they kept landing on it.
+
+**What made it easier** (paired on the same 360 runs, against the core game):
+
+| Switched back | Expert | Casual |
+| --- | ---: | ---: |
+| Strain on | −1.7 ± 2.6 | −6.7 ± 2.9 |
+| A new map each run | +4.7 ± 2.8 | −7.5 ± 3.1 |
+
+Strain and varied maps both hurt careless play more than careful play: they were part of what separated the two.
+The chosen map is a friendly one for casual players.
+
+### What this means
+
+- **Shorter and calmer:** a third fewer cards, nobody waiting on research, and the finale is always the same.
+- **The skill curve is nearly flat.** Expert, engaged and casual all win about 80%. Pillar 1 (drafting toward a goal
+  is the skill) isn't holding: once the traps are gone, most choices are fine.
+- **Pillar 2 is gone.** Settlers almost never leave or die, so "settlers are people who can be lost" doesn't happen.
+- **Next, on purpose and one at a time:** bring back pressure that rewards careful play. Candidates, each judged by
+  the decision it creates:
+  - a tighter clock;
+  - mood pressure that grows with the colony, the part of strain that separated skill;
+  - events with sharper costs;
+  - a second map site that offers a real choice between routes.
+

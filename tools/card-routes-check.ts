@@ -9,6 +9,9 @@ import { createWorld, apply, tick, TICKS_PER_HOUR, World, FEAST_MEALS, FEAST_DRI
 import { draftLinks, draftLeadsTo, finalePlan } from '../src/sim/charterplan';
 import { autoDecide, autoBuild, winPlan, TRACE } from '../src/sim/autoplayer';
 import { BUILDINGS, EVENTS } from '../src/sim/content';
+import { START } from '../src/sim/scenario';
+// this check needs drafts that wait on a missing link, which come up across many maps and the whole content library
+Object.assign(START.core, { mapSeed: null, off: { ...START.core.off, buildings: [], charters: [] } });
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };
