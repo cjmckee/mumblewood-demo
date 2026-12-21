@@ -22,7 +22,7 @@ export function charterCompletionCard(w: World, d: Extract<Decision, { kind: 'ch
       <p class="cc-achievement">${esc(charterDef(d.charter)?.name ?? d.charter)}</p>
       <p class="lede">${esc(colonyName(w))} is now a ${next.toLowerCase()}. ${tier === 1 ? 'Someone hangs a banner. For once, it is the right way up.' : 'The Crown approves. The neighbours are trying to look unimpressed.'}</p>
     </header>
-    <div class="cc-rewards" aria-label="Charter rewards"><span>${icon('gold')}<b>+${d.gold} gold</b><small>Received</small></span><span><b>${d.strainBefore.toFixed(1)} → ${d.strainAfter.toFixed(1)}</b><small>Strain eased</small></span><span><b>Cornerstone</b><small>After choosing a charter</small></span></div>
+    <div class="cc-rewards" aria-label="Charter rewards"><span>${icon('gold')}<b>+${d.gold} gold</b><small>Received</small></span>${START.core.strain ? `<span><b>${d.strainBefore.toFixed(1)} → ${d.strainAfter.toFixed(1)}</b><small>Strain eased</small></span>` : `<span><b>Full</b><small>The Crown\u2019s patience</small></span>`}<span><b>Cornerstone</b><small>After choosing a charter</small></span></div>
     <p class="cc-standing">${prev} <span aria-hidden="true">→</span> <b>${next}</b></p>
     <section class="cc-expectations" aria-labelledby="expectations-title"><h3 id="expectations-title">What changes now</h3><p class="lede">A growing colony expects more.</p>
       <ul>${changes.map(c => `<li><span class="cc-need-icon">${icon(c.key === 'shelter' ? 'cottage' : c.key === 'drink' ? 'drink' : NEED_BUILD[c.key])}</span><div><b>${esc(c.title)}</b><p>${esc(c.text)}</p></div></li>`).join('')}</ul>

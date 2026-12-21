@@ -5,6 +5,8 @@ import { createWorld, apply, runHours, World, day, hourOfDay, alive, sellPrice }
 import { seasonOf } from '../src/sim/seasons';
 import { START } from '../src/sim/scenario';
 import { PRICE, TRADER_BY_ID } from '../src/sim/content';
+// skilled settlers come on the recruit card, which the core game leaves out
+Object.assign(START.core, { recruitCard: true });
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };

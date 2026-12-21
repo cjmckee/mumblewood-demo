@@ -4,6 +4,8 @@ import { createWorld, apply, runHours, findSpot, World, alive, built, desks, wor
 import { seasonOf } from '../src/sim/seasons';
 import { BUILDING_BY_ID, MEALS, FINALE_COLONISTS } from '../src/sim/content';
 import { START } from '../src/sim/scenario';
+// this check starts from the research desk and follows strain, both of which the core game leaves out
+Object.assign(START.core, { research: true, strain: true });
 
 let fails = 0;
 const ok = (cond: boolean, msg: string) => { console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); if (!cond) fails++; };

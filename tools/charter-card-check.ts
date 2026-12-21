@@ -4,6 +4,9 @@ import { createWorld, apply, runHours, debugGrow, charterRequirements, charterDe
 const charterDefOf = (id: string) => charterDef(id)!;
 import { charterPreview, metricRoutes, Route } from '../src/sim/charterplan';
 import { EVENTS, PERKS } from '../src/sim/content';
+import { START } from '../src/sim/scenario';
+// these cards point at buildings research unlocks: the core game leaves research out
+Object.assign(START.core, { research: true });
 
 let failed = 0;
 const check = (ok: boolean, what: string) => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}`); if (!ok) failed++; };

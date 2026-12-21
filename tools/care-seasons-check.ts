@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict';
 import {createWorld,apply,findSpot,workersAt,seasonYield} from '../src/sim/world';
 import {BOT,autoBuild,staffPlan,autoStaff} from '../src/sim/autoplayer';
+import { START } from '../src/sim/scenario';
+// the spots this check uses come from each seed's own map, not the core game's one map
+Object.assign(START.core, { mapSeed: null });
 const saved={...BOT};
 try{
  const w=createWorld(24757);w.charter='bread';w.owned.push('bakery','mill','sawmill','clinic');w.res.wood=50;w.res.berries=60;

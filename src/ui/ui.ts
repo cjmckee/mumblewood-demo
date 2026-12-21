@@ -669,7 +669,7 @@ export class UI {
       { id: 'meet', label: GUIDE_TEXT.items.meet, done: seen.includes('mood') },
       { id: 'work', label: GUIDE_TEXT.items.work, done: seen.includes('work') },
       { id: 'research', label: GUIDE_TEXT.items.research, done: studying },
-    ];
+    ].filter(i => START.core.research || (i.id !== 'desk' && i.id !== 'research'));
   }
   /**
    * The guide's next step: what to light up and, when it's the thing being taught, one line beside it. Taps to get
@@ -826,7 +826,7 @@ export class UI {
         </div>
         <div class="threats">
           ${w.patience != null ? (() => { const left = patienceDaysLeft(w) ?? 0, low = left < 3; return `<button type="button" class="patience${low ? ' low' : ''}" data-act="help" data-arg="patience" title="The Crown recalls the colony when its patience runs out"><span>Patience</span><b>${Math.ceil(w.patience)}</b><small class="rate">${left >= 30 ? '' : `${left < 1 ? '<1' : Math.floor(left)}d left`}</small></button>`; })() : ''}
-          <button type="button" class="strain" data-act="strain-open" title="Strain lowers everyone's mood"><span>Strain</span><b>${strain}</b><small class="rate">▲ ${strainPerDay(w).toFixed(1)}/day</small></button>
+          ${START.core.strain ? `<button type="button" class="strain" data-act="strain-open" title="Strain lowers everyone's mood"><span>Strain</span><b>${strain}</b><small class="rate">▲ ${strainPerDay(w).toFixed(1)}/day</small></button>` : ''}
           <button type="button" data-act="help" data-arg="loss" class="leavers" title="The colony falls at ${sc.collapse.lost} lost"><span>Lost</span><span class="pips">${pips}</span></button>
           ${prog ? draftLine(steps) : ''}
         </div>
@@ -971,7 +971,7 @@ export class UI {
   private renderSheet(w: World, force: boolean) {
     const pop = alive(w);
     const tabs = `<nav class="tabs">
-      ${TABS.map(t => { const badge = t === 'colonists' ? `<em>${pop.length}</em>` : t === 'research' ? this.researchBadge(w) : '';
+      ${TABS.filter(t => t !== 'research' || START.core.research).map(t => { const badge = t === 'colonists' ? `<em>${pop.length}</em>` : t === 'research' ? this.researchBadge(w) : '';
         // a detail page belongs to its tab: a settler to Settlers, a building to Buildings
         const on = this.open && (this.detail ? (this.detail.kind === 'colonist' ? 'colonists' : 'buildings') === t : this.tab === t);
         return `<button type="button" data-act="tab" data-arg="${t}" class="${on ? 'on' : ''}"${on ? ' aria-current="page"' : ''}><span class="tico">${TAB_GLYPH[t]}${badge}</span><span class="tl">${TAB_NAME[t]}</span></button>`; }).join('')}
@@ -1073,7 +1073,7 @@ export class UI {
       <p class="prefs">${icon('coats')} ${(c.coatHours ?? 0) > 0 ? `${c.coatStoredAt != null ? 'Coat stored' : 'Warm coat'} · ${Math.ceil(c.coatHours! / 24)} days of wear` : 'No coat'} <button type="button" class="text-link" data-act="source" data-arg="coats">Coat supply →</button></p>
       <h3 id="person-jobs">Work <small class="muted">· now ${esc(nowDoing(w, c))}</small></h3>${prioRow(w, c)}<p class="muted hint">1 first · 4 last · blank never${w.foreman ? (c.handSet ? ` · ${HAND_GLYPH} set by you <button type="button" class="text-link" data-act="hand-back" data-arg="c:${c.id}">Hand back to the foreman</button>` : ' · the foreman sets this; tap a number to set it yourself') : ''}</p>
       ${(c.wants ?? []).length ? `<h3>Wants</h3><p class="traits wants">${wantChips(w, c)}</p>` : ''}
-      <h3>Mood <small class="muted">→ ${Math.round(c.moodTarget)}</small></h3><ul class="thoughts">${thoughts || '<li class="muted">Nothing on their mind.</li>'}</ul>${comfortLine(w, c)}
+      <h3>Mood <small class="muted">→ ${Math.round(c.moodTarget)}</small></h3><ul class="thoughts">${thoughts || '<li class="muted">Nothing on their mind.</li>'}</ul>${START.core.strain ? comfortLine(w, c) : ''}
       <details data-key="skills"><summary>Skills</summary><p class="prefs">♥ ${JOB_NAMES[c.likes]} · × ${JOB_NAMES[c.dislikes]}${tasteLine(c)} · hunger ${Math.round(c.hunger)} · fun ${Math.round(c.fun)}</p><div class="skills">${skillKinds(c).map(k => `<div class="skill${k === c.likes ? ' fav' : ''}"><span>${SKILL_NAMES[k]}</span><i><b style="width:${c.skills[k] * 10}%"></b></i><em>${Math.floor(c.skills[k])}</em></div>`).join('')}</div></details>
       <details data-key="traits"><summary>Traits · joined day ${c.joinedDay}</summary><div class="traits">${traits}</div></details>
       <details data-key="relationships"><summary>Friends & rivals</summary><div class="rels">${rel}</div></details>
@@ -1334,7 +1334,7 @@ export class UI {
   private resumeCard(w: World) {
     const prog = charterProgress(w);
     const when = (() => { const t = Date.parse(this.resumeSavedAt); if (!t) return ''; const m = Math.round((Date.now() - t) / 60000); return m < 1 ? 'just now' : m < 60 ? `${m} minute${m === 1 ? '' : 's'} ago` : m < 60 * 24 ? `${Math.round(m / 60)} hour${Math.round(m / 60) === 1 ? '' : 's'} ago` : `${Math.round(m / 1440)} day${Math.round(m / 1440) === 1 ? '' : 's'} ago`; })();
-    const lines = [`Day ${day(w)} · ${alive(w).length} settlers · mood ${Math.round(avgMood(w))} · strain ${Math.round(w.strain)}`, prog ? `Charter ${w.chartersDone.length + 1} of 3: ${prog.charter.name}, ${prog.label}` : w.chartersDone.length ? `${w.chartersDone.length} charter${w.chartersDone.length > 1 ? 's' : ''} done` : 'No charter yet'];
+    const lines = [`Day ${day(w)} · ${alive(w).length} settlers · mood ${Math.round(avgMood(w))}${START.core.strain ? ` · strain ${Math.round(w.strain)}` : ''}`, prog ? `Charter ${w.chartersDone.length + 1} of 3: ${prog.charter.name}, ${prog.label}` : w.chartersDone.length ? `${w.chartersDone.length} charter${w.chartersDone.length > 1 ? 's' : ''} done` : 'No charter yet'];
     return `<div class="card-wrap"><p class="eyebrow">Welcome back${when ? ` · saved ${when}` : ''}</p><h2>${esc(colonyName(w))}</h2>
       <p class="lede">${lines.map(esc).join('<br>')}</p>
       <div class="opts"><button type="button" class="opt" data-act="resume"><b>Continue</b></button>
@@ -1383,7 +1383,7 @@ export class UI {
           if (!this.celebrationStarted.has(d)) this.celebrationStarted.set(d, performance.now());
           html = charterCompletionCard(w, d); break;
         case 'charter': html = this.cards(d.tier === 1 ? 'Your first charter' : d.tier === 3 ? 'The final charter' : `Charter ${d.tier} of 3`,
-          d.tier === 3 ? 'Finish one to win.' : `Reward: ${charterPreview(w, d.options[0]).rewards[0]} · strain −${Math.round(START.relief.charter * 100)}% · a cornerstone${w.patience != null ? (START.patience.charter >= 100 ? ' · patience back to full' : ` · +${START.patience.charter} patience`) : ''}`,
+          d.tier === 3 ? (d.options.length > 1 ? 'Finish one to win.' : 'Build it to win.') : `Reward: ${charterPreview(w, d.options[0]).rewards[0]}${START.core.strain ? ` · strain −${Math.round(START.relief.charter * 100)}%` : ''} · a cornerstone${w.patience != null ? (START.patience.charter >= 100 ? ' · patience back to full' : ` · +${START.patience.charter} patience`) : ''}`,
           d.options.map(id => this.charterOption(w, id))); break;
         case 'research': {
           const open = basicsDone(w) >= BRANCHES_AFTER;

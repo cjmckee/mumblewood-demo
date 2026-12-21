@@ -939,7 +939,8 @@ export function createWorld(seed: number, options: { colonists?: number; startDa
     recipeBatching: true, startDate, seed, rngState: seed >>> 0, hour: 6,
     colonists: [], buildings: [], terrain: [], paths: [],
     res: { flax: 0, cloth: 0, hides: 0, leather: 0, coats: 0, wood: 0, berries: 0, fish: 0, mushrooms: 0, stew: 0, pie: 0, smokedFish: 0, planks: 0, ale: 0, apples: 0, grain: 0, honey: 0, cider: 0, mead: 0, clay: 0, reeds: 0, bricks: 0, wicker: 0, herbs: 0, flour: 0, bread: 0, poultice: 0, tonic: 0, acorns: 0, driedMushrooms: 0, hotpot: 0, cordial: 0, hippocras: 0, supper: 0, fishpie: 0, honeycake: 0, harvest: 0, ...sc.res },
-    owned: [...sc.unlocked], perks: [], gold: sc.trade.gold, caravan: null,
+    // without research its basic buildings (a kitchen, a mess hall, a clinic...) are known from the start, and there's no desk
+    owned: sc.core.research ? [...sc.unlocked] : [...new Set([...sc.unlocked.filter(id => id !== 'desk'), ...RESEARCH.filter(r => !r.branch).flatMap(r => r.unlocks)])].filter(id => !sc.core.off.buildings.includes(id)), perks: [], gold: sc.trade.gold, caravan: null,
     charterTier: 1, charter: null, charterHours: 0, chartersDone: [],
     decisions: [], log: [], opinions: {}, status: 'playing', strain: 0, patience: sc.patience.on ? sc.patience.start : undefined, nextEventHour: 24 * 1.6, sites: [], rerolls: 0,
     errands: [], nextErrandId: 1, moodLog: [], ateOffTable: false, forbidden: [],
@@ -948,8 +949,13 @@ export function createWorld(seed: number, options: { colonists?: number; startDa
     stats: { peakPop: sc.colonists, couples: 0, breakups: 0, departures: 0, mealsEaten: 0, built: 0, cured: 0, errands: 0, deaths: 0 },
     version: 0, research: { done: [], current: null, progress: 0 },
   };
+  // the map has its own seed when the game is played on one map (START.core.mapSeed); the run's seed then rolls
+  // only the dice: settlers, events, offers
+  const mapSeed = sc.core.mapSeed;
+  if (mapSeed != null) w.rngState = mapSeed >>> 0;
   for (let i = 0; i < 20; i++) nextRand(w);
   genTerrain(w);
+  if (mapSeed != null) { w.rngState = (seed ^ 0x2545f491) >>> 0; for (let i = 0; i < 20; i++) nextRand(w); }
   addLog(w, `Scouts report ${w.sites.map(id => SITES.find(x => x.id === id)!.name).join(' and ')} nearby.`, 'good');
   newBuilding(w, 'hearth', CENTER - 1, CENTER - 1, true);
   for (const id of sc.place) {
@@ -998,10 +1004,13 @@ function assignBeds(w: World) {
 export const charterHelpers = (id: string | null) => (id ? CHARTERS.find(c => c.id === id)?.helpers ?? [] : []);
 export const charterDef = (id: string | null) => (id ? CHARTERS.find(c => c.id === id) : undefined);
 /** a charter offer: charters of the tier, on maps that have the sites they need, leaving out any abandoned this run */
+function charterPool(w: World, tier: 1 | 2 | 3): CharterDef[] {
+  const fits = (c: CharterDef) => c.tier === tier && !START.core.off.charters.includes(c.id) && (!c.sites || c.sites.every(x => w.sites.includes(x)));
+  const pool = CHARTERS.filter(c => fits(c) && !w.abandoned?.includes(c.id));
+  return pool.length ? pool : CHARTERS.filter(fits);
+}
 function charterDecision(w: World, tier: 1 | 2 | 3, swap = false): Decision {
-  const fits = (c: CharterDef) => c.tier === tier && (!c.sites || c.sites.every(x => w.sites.includes(x)));
-  let pool = CHARTERS.filter(c => fits(c) && !w.abandoned?.includes(c.id));
-  if (!pool.length) pool = CHARTERS.filter(fits);
+  const pool = charterPool(w, tier);
   const d: Decision = { kind: 'charter', tier, options: shuffle(w, pool).slice(0, 3).map(c => c.id) };
   if (swap) d.swap = true;
   return d;
@@ -1050,6 +1059,7 @@ export function canAbandon(w: World): string | null {
   if (!w.charter) return 'No charter to abandon.';
   if (w.decisions.some(d => d.kind === 'charter')) return 'A charter is already being chosen.';
   if (w.patience != null && w.patience <= START.patience.abandon) return 'The Crown wouldn\u2019t stand for it.';
+  if (charterPool(w, w.charterTier as 1 | 2 | 3).every(c => c.id === w.charter)) return 'The Crown has no other charter to offer.';
   return null;
 }
 
@@ -1136,7 +1146,8 @@ function researchHourly(w: World, b: Building, c: Colonist, dt: number) {
 export const DRINK_SITES: SiteId[] = ['soil', 'grove', 'meadow'];
 const SITE_FOR: Partial<Record<NonNullable<BuildingDef['needs']>, SiteId>> = { apples: 'grove', flowers: 'meadow', soil: 'soil', clay: 'clay', oaks: 'oaks' };
 /** this map has what the building gathers from (every map has trees, bushes and water) */
-export function siteOk(w: World, d: BuildingDef) { const s = d.needs && SITE_FOR[d.needs]; return !s || w.sites.includes(s); }
+/** a building is available on this map: its site is here, and it isn't left out of the game (START.core.off) */
+export function siteOk(w: World, d: BuildingDef) { const s = d.needs && SITE_FOR[d.needs]; return !START.core.off.buildings.includes(d.id) && (!s || w.sites.includes(s)); }
 /** a building the colony owns, or could own, gathers this good on this map */
 export function canSupply(w: World, r: ResourceId, owned = w.owned) {
   return BUILDINGS.some(d => owned.includes(d.id) && siteOk(w, d) && (d.recipes ?? []).some(rec => rec.output === r && !Object.keys(rec.inputs).length));
@@ -1573,13 +1584,7 @@ function resolveDecision(w: World, option: number): string | null {
       const c = d.options[option];
       if (c) {
         if (c.fee) { spend(w, c.fee, 'settler'); addLog(w, `${first(c)} counts the ${c.fee} gold twice and unpacks a very good set of tools.`, 'good'); delete c.fee; }
-        c.joinedDay = day(w);
-        c.settling = true;
-        if (START.drafts.mode === 'settlers' && w.draftsFrom != null) offerDraft(w);
-        w.colonists.push(c);
-        assignBeds(w);
-        addLog(w, `${c.name} arrives with a suspicious amount of luggage.`, 'good');
-        w.stats.peakPop = Math.max(w.stats.peakPop, alive(w).length);
+        welcome(w, c, true);
       } else addLog(w, 'The recruits are sent on their way. One of them waves sadly.');
       break;
     }
@@ -1903,7 +1908,7 @@ function applyEventEffect(w: World, effect: string) {
       if (w.res.wood >= 20) { w.res.wood -= 20; flow(w, 'wood:-bonfire', 20); everyone(w, 'bonfire', 'A big bonfire', 2, 24); addLog(w, 'A bonfire roars all evening. Nobody mentions home.', 'good'); }
       else { addLog(w, 'There isn’t 20 wood for a bonfire.', 'bad'); applyEventEffect(w, 'homesick'); }
       break;
-    case 'homesick': w.strain += 3; addLog(w, 'Everyone sits about being homesick. Strain rises by 3.', 'bad'); break;
+    case 'homesick': addStrain(w, 3); addLog(w, START.core.strain ? 'Everyone sits about being homesick. Strain rises by 3.' : 'Everyone sits about being homesick.', 'bad'); break;
     case 'moonDance': {
       let fed = 0, loved = 0;
       for (const c of alive(w).filter(x => !bedridden(x))) {
@@ -1954,7 +1959,7 @@ function applyEventEffect(w: World, effect: string) {
       if (spend(w, 25, 'inspector')) addLog(w, 'The inspector pockets the gold and admires the view for a while.');
       else applyEventEffect(w, 'inspectorFail');
       break;
-    case 'inspectorFail': w.strain += 6; everyone(w, 'inspector', 'The inspector was rude about us', -3, 24); addLog(w, 'The inspector leaves unimpressed and says so loudly. Strain rises by 6.', 'bad'); break;
+    case 'inspectorFail': addStrain(w, 6); everyone(w, 'inspector', 'The inspector was rude about us', -3, 24); addLog(w, START.core.strain ? 'The inspector leaves unimpressed and says so loudly. Strain rises by 6.' : 'The inspector leaves unimpressed and says so loudly.', 'bad'); break;
     case 'blightBurn': for (const r of ['grain', 'apples'] as ResourceId[]) w.res[r] = Math.max(0, w.res[r] - 20); reconcileStock(w); addLog(w, 'The blighted rows are burned. The smoke smells of regret and slightly of toast.'); break;
     case 'blightWait': addEffect(w, 'blight', 'Blight', ['field', 'orchard'], 0.5, 5); addLog(w, 'The blight spreads. Fields and orchards bring in half for 5 days.', 'bad'); break;
     case 'deserterTake': {
@@ -1962,7 +1967,7 @@ function applyEventEffect(w: World, effect: string) {
       const n = makeColonist(w, names); skilled(w, n); delete n.fee; n.joinedDay = day(w);
       n.settling = true; w.colonists.push(n); assignBeds(w);
       w.stats.peakPop = Math.max(w.stats.peakPop, alive(w).length);
-      w.strain += 3; addLog(w, `${n.name} unpacks a saw and a false name. People talk. Strain rises by 3.`);
+      addStrain(w, 3); addLog(w, `${n.name} unpacks a saw and a false name. People talk.${START.core.strain ? ' Strain rises by 3.' : ''}`);
       break;
     }
     case 'deserterTurn': earn(w, 20, 'bounty'); everyone(w, 'deserter', 'We turned a man in', -2, 24); addLog(w, 'The deserter is handed over. The bounty is 20 gold. Nobody feels great about it.'); break;
@@ -3162,7 +3167,7 @@ function hourly(w: World) {
   const sc = START;
   // strain builds up with the colony's size and the run's length, faster when people's needs go unmet and slower when
   // they're met; relief (charters) brings it back down
-  w.strain += strainPerDay(w) / 24;
+  addStrain(w, strainPerDay(w) / 24);
   if (w.patience != null && w.status === 'playing') movePatience(w, -patiencePerDay(w) / 24, 'waiting');
   if (w.charter) w.charterHours++;
   void sc; void d; void pop;
@@ -3329,7 +3334,7 @@ function moodLadder(w: World, c: Colonist) {
     // they take a few meals with them, and the strain of it stays behind
     let took = 0;
     for (const r of [...MEALS, ...RAW_FOODS]) while (took < 3 && w.res[r] >= 1) { w.res[r] -= 1; flow(w, `${r}:-left`, 1); took++; }
-    w.strain = Math.min(100, w.strain + START.breaks.leftStrain);
+    addStrain(w, START.breaks.leftStrain);
     for (const o of alive(w)) if (o.id !== c.id && opinion(w, o.id, c.id) > 30) addMemory(w, o, `gone${c.id}`, `${first(c)} left`, -6, 48);
     leave(w, c);
   }
@@ -3344,7 +3349,7 @@ function gorge(w: World, rs: ResourceId[], n: number, why: string) {
 function startBreak(w: World, c: Colonist) {
   const kind = breakKindFor(w, c);
   c.brokeAt = w.hour; c.breakKind = kind; c.breakUntil = w.hour + 12 + Math.floor(nextRand(w) * 13);
-  w.strain = Math.min(100, w.strain + START.breaks.strain);
+  addStrain(w, START.breaks.strain);
   dropTask(w, c);
   switch (kind) {
     case 'sulk': c.sulking = true; addLog(w, `${first(c)} is sulking behind the woodpile and refuses to work.`, 'bad'); break;
@@ -3407,12 +3412,33 @@ function dawn(w: World) {
   if (every > 0 && due) {
     w.lastRecruitDay = d;
     const names = new Set(w.colonists.map(c => first(c)));
+    // without the recruit card (START.core.recruitCard) one newcomer simply turns up
+    if (!START.core.recruitCard) {
+      const c = makeColonist(w, names);
+      c.x = 3 + nextRand(w) * 2; c.y = MAP_SIZE - 4; c.px = c.x; c.py = c.y;
+      welcome(w, c, false);
+      return;
+    }
     const opts = [0, 1, 2].map(() => makeColonist(w, names));
     // now and then one of them is a skilled hand who wants paying
     if (nextRand(w) < START.trade.skilledChance) skilled(w, opts[2]);
     for (const o of opts) { o.x = 3 + nextRand(w) * 2; o.y = MAP_SIZE - 4; o.px = o.x; o.py = o.y; }
     w.decisions.push({ kind: 'recruit', options: opts });
   }
+}
+
+/** a newcomer joins; `card` shows them on an arrival card first (they wait there until settled) */
+function welcome(w: World, c: Colonist, card: boolean) {
+  c.joinedDay = day(w);
+  if (card) c.settling = true;
+  if (START.drafts.mode === 'settlers' && w.draftsFrom != null) offerDraft(w);
+  w.colonists.push(c);
+  assignBeds(w);
+  const t = c.traits.map(id => TRAIT_BY_ID[id]?.name.toLowerCase()).filter(Boolean);
+  addLog(w, card ? `${c.name} arrives with a suspicious amount of luggage.` : `${c.name}${t.length ? `, ${t.join(' and ')},` : ''} turns up at the hearth with a suspicious amount of luggage and stays.`, 'good');
+  w.stats.peakPop = Math.max(w.stats.peakPop, alive(w).length);
+  // settling in on the card hands them to the foreman; without the card they go straight to it
+  if (!card) { w.foremanDue = true; w.version++; }
 }
 
 /** the colony this stage is sized for (START.popTargets by charter tier) */
@@ -3458,8 +3484,8 @@ function triggerEvent(w: World) {
   const last = (st.last ??= {});
   const fits = (t: { id: string; seasons?: string[] }) => (!t.seasons || t.seasons.includes(season)) && w.hour - (last[t.id] ?? -1e9) >= sc.repeatDays * 24;
   const pool = (tier: Tier): (StoryPick & { cost: number })[] => [
-    ...EVENTS.filter(e => e.tier === tier && fits(e) && eventFits(w, e.requires) && e.cost <= st.threat).map(def => ({ kind: 'choice' as const, def, cost: def.cost })),
-    ...JOB_EVENTS.filter(j => j.tier === tier && fits(j) && (j.cost ?? 0) <= st.threat).map(def => ({ kind: 'job' as const, def, cost: def.cost ?? 0 })),
+    ...EVENTS.filter(e => e.tier === tier && !START.core.off.events.includes(e.id) && fits(e) && eventFits(w, e.requires) && e.cost <= st.threat).map(def => ({ kind: 'choice' as const, def, cost: def.cost })),
+    ...JOB_EVENTS.filter(j => j.tier === tier && !START.core.off.events.includes(j.id) && fits(j) && (j.cost ?? 0) <= st.threat).map(def => ({ kind: 'job' as const, def, cost: def.cost ?? 0 })),
     ...(OUTBREAK.tier === tier && OUTBREAK.cost <= st.threat && day(w) >= ob.day && alive(w).length >= ob.pop && fits({ id: 'flu' }) ? [{ kind: 'outbreak' as const, cost: OUTBREAK.cost }] : []),
   ];
   const quiet = w.hour - st.lastMajor >= sc.majorGap * 24 && day(w) >= sc.majorFrom;
@@ -3768,7 +3794,7 @@ function collectRent(w: World) {
 /** a choice of three cornerstones: at the start of each season and with each charter */
 export function offerCornerstone(w: World, why: 'season' | 'charter') {
   if (START.cornerstoneWhen !== 'both' && START.cornerstoneWhen !== why) return;
-  const pool = PERKS.filter(p => !w.perks.includes(p.id) && !START.cornerstoneOff.includes(p.id)).map(p => p.id);
+  const pool = PERKS.filter(p => !w.perks.includes(p.id) && !START.cornerstoneOff.includes(p.id) && !START.core.off.perks.includes(p.id)).map(p => p.id);
   if (pool.length) w.decisions.push({ kind: 'perk', options: shuffle(w, pool).slice(0, 3), why });
 }
 /** the parts of the current charter */
@@ -3939,6 +3965,9 @@ export function tick(w: World): void {
 }
 
 export function runHours(w: World, hours: number) { for (let i = 0; i < hours * TICKS_PER_HOUR; i++) tick(w); }
+
+/** raise frontier strain (up to 100); nothing when the game is played without it (START.core.strain) */
+function addStrain(w: World, n: number) { if (START.core.strain) w.strain = Math.min(100, w.strain + n); }
 
 /** ease strain by a share of what it is now (boons can add to the share); returns the amount, rounded, for the log */
 function ease(w: World, share: number): number {

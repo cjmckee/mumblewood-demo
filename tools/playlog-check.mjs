@@ -65,7 +65,8 @@ const log = first.logs[first.logs.length - 1];
 const world1 = await p.evaluate(() => ({ seed: window.__game.world.seed, hour: window.__game.world.hour, rng: window.__game.world.rngState, decisions: window.__game.world.decisions.length }));
 ok(log && log.seed === world1.seed, `the log is for this run (seed ${world1.seed})`);
 const cmds = log.entries.filter(e => e.c);
-ok(cmds.some(e => e.c.type === 'resolve') && cmds.some(e => e.c.type === 'settle'), `it records commands (${cmds.length}: ${[...new Set(cmds.map(e => e.c.type))].join(', ')})`);
+// newcomers no longer wait on a card to settle in (docs/core-game.md), so any second kind of command will do
+ok(cmds.some(e => e.c.type === 'resolve') && cmds.some(e => e.c.type !== 'resolve'), `it records commands (${cmds.length}: ${[...new Set(cmds.map(e => e.c.type))].join(', ')})`);
 ok(log.entries.some(e => e.s === 3) && log.entries.some(e => e.s === 0), 'it records speed changes');
 ok(log.entries.every((e, i, a) => i === 0 || (e.t >= a[i - 1].t && e.h >= a[i - 1].h)), 'game hours and real seconds never go backwards');
 // replay to the last command, then compare with the browser's world at that point: the replay tool replays to the last

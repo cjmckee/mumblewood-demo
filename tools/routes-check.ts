@@ -4,6 +4,8 @@
 import { CATEGORIES, BUILDING_BY_ID } from '../src/sim/content';
 import { createWorld, debugGrow, apply, runHours, findSpot, built, workersAt, alive, World, efficiencyAt, currentRecipe, canPlace, reconcileStock, WALKING_WOUNDED } from '../src/sim/world';
 import { START as START_DRAFTS } from '../src/sim/scenario';
+// this check needs maps with each drink site; the core game has one map
+Object.assign(START_DRAFTS.core, { mapSeed: null });
 // these fixtures test production and routes, not when drafts come: keep the old day timer so their RNG stays put
 START_DRAFTS.drafts.mode = 'days';
 

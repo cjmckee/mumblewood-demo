@@ -3,6 +3,22 @@
 import { ResourceId } from './content';
 
 export interface Start {
+  /**
+   * The core game (docs/core-game.md): one settlement on one map, with the systems that didn't earn their place
+   * switched off. Each switch can be turned back on to compare.
+   */
+  core: {
+    /** the one map every run is played on (a map seed); null: each run's seed makes its own map */
+    mapSeed: number | null;
+    /** frontier strain, and the comforts that ease it */
+    strain: boolean;
+    /** the research desk and its projects; off: their buildings are known from the start */
+    research: boolean;
+    /** newcomers come on a card to choose from; off: they arrive on their own */
+    recruitCard: boolean;
+    /** content left out of every run */
+    off: { charters: string[]; buildings: string[]; events: string[]; perks: string[] };
+  };
   /** Automatic clinic admissions by mortality risk and severity; legacy comparison can disable it. */
   clinicTriage?: boolean;
   colonists: number;
@@ -179,6 +195,17 @@ export interface SeasonRules {
 }
 
 export const START: Start = {
+  core: {
+    mapSeed: 325679,
+    strain: false,
+    research: false,
+    recruitCard: false,
+    off: {
+      charters: ['longtable'], buildings: [],
+      // events kept: the ones with a real cost either way (fever, taxman, tollGang, inspector, blight, deserter) and the wedding
+      events: ['bard', 'frogs', 'outhouse', 'letters', 'homesick', 'moon', 'peddler', 'purse', 'busker', 'author'],
+      perks: ['ironWill', 'hearthSongs', 'postRider', 'crownsFavour'] },
+  },
   clinicTriage: true,
   colonists: 3,
   res: { wood: 40, berries: 30, stew: 6 },
@@ -247,5 +274,5 @@ export const START: Start = {
     kinds: [3, 4], each: [4, 10], blueprintChance: 0.5, blueprint: 45,
     skilledChance: 0.5, skilledFee: [25, 40],
   },
-  intro: ['Three settlers arrive at the edge of the Mumblewood with a cart, a kettle, a stack of borrowed books and great optimism.', 'Nobody knows how to build a kitchen yet. A research desk would be a start.', 'It\u2019s spring. The Crown wants results before winter, which comes in a month, when the fields and orchards sleep.'],
+  intro: ['Three settlers arrive at the edge of the Mumblewood with a cart, a kettle, a stack of borrowed books and great optimism.', 'Someone has brought plans for a kitchen and a mess hall, rolled up in the kettle.', 'It\u2019s spring. The Crown wants results before winter, which comes in a month, when the fields and orchards sleep.'],
 };

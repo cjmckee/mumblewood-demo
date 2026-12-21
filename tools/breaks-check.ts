@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { createWorld, alive, runHours, debugGrow, breakKindFor, built, bdef, apply, World, Colonist } from '../src/sim/world';
 import { seasonOf } from '../src/sim/seasons';
 import { MEALS } from '../src/sim/content';
+import { START } from '../src/sim/scenario';
+// breaks raise frontier strain, which the core game leaves out: this check turns it back on
+Object.assign(START.core, { strain: true });
 const quiet = (w: World) => { w.nextEventHour = 1e9; w.decisions = []; };
 const fresh = (seed: number) => { const w = createWorld(seed); quiet(w); debugGrow(w, 5); quiet(w); return w; };
 const misery = (w: World, c: Colonist, v = -60) => { c.memories.push({ key: 'test', label: 'Test misery', value: v, until: w.hour + 200 }); c.mood = 50 + v; };

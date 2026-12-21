@@ -4,6 +4,9 @@ import { appearance } from '../src/characters/appearance';
 import { avatar } from '../src/ui/avatars';
 import { buildingDestination, fixDestination } from '../src/ui/navigation';
 import { buildingStatus, saleQuantity } from '../src/ui/status';
+import { START } from '../src/sim/scenario';
+// the research desk is part of what this check walks through: the core game leaves research out
+Object.assign(START.core, { research: true });
 
 const w = createWorld(12345);
 assert(FOODS.includes('apples') && FOODS.includes('bread') && FOODS.includes('hotpot'));
