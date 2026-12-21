@@ -205,3 +205,67 @@ The chosen map is a friendly one for casual players.
   - events with sharper costs;
   - a second map site that offers a real choice between routes.
 
+
+## 8. Mood pressure, sharper events, and the decision audit (measured)
+
+All on 360 maps per player type, to day 45, paired by map against the core game before these changes (§7: expert 80%,
+engaged 80%, casual 79%, novice 72%).
+
+### 8.1 Mood pressure and events
+
+| Arm | Expert | Engaged | Casual | Novice | Left (expert / others) | Deaths |
+| --- | ---: | ---: | ---: | ---: | --- | ---: |
+| core before (§7) | 80% | 80% | 79% | 72% | 0.05 / 0.05 | ~0 |
+| sharper events only | 76% | 74% | 76% | 67% | 0.09 / 0.05 | ~0.02 |
+| events + wear 2/6/10 (**branch default**) | 77% | 75% | 72% | 67% | 0.24 / 0.17 | ~0.03 |
+| events + wear 3/8/14 | 71% | 74% | 70% | 61% | 0.46 / 0.25 | ~0.01 |
+| events + wear 4/11/18 | 66% | 72% | 68% | 59% | 0.64 / 0.37 | ~0.02 |
+
+- Sharper events cost every player type about the same 3–6 points: harder, not more skilful.
+- Wear grows a small gradient at the default (expert − novice 10 points, was 8), but stronger wear hurts the **expert most**
+  and puts it below the engaged player. Settlers start leaving (0.2–0.6 a run), but almost nobody dies.
+- **Why: the comforts that answer wear are out of reach.** Share of settler-hours each comfort is met (expert, wear 4/11/18,
+  12 maps): a cosy cottage 14%, a drink this week 18%, a good meal today 3%, fun 63%, fair weather 100% outside winter.
+  Casual players are no better. Every comfort building is a blueprint and most need planks (a cottage 10, a tavern 12 plus
+  a drink chain; a good meal needs the pie oven). Two what-ifs barely move it:
+  - the expert drafting comforts first (`BOT.comfortDraft`): cottage 18%, drink 19%, good meal 3%; departures unchanged;
+  - cottage, tavern, brewery and field **owned from day 1**: cottage 24%, drink 11%, good meal 3%; departures unchanged.
+
+  So wear is a flat tax on mood, not a decision. Both bot knobs (`BOT.moodAt`, `BOT.comfortDraft`) are off by default.
+
+### 8.2 What each lever is worth to the expert (one lever made at random or switched off)
+
+| Lever | Expert win | Change |
+| --- | ---: | --- |
+| as it plays (base) | 77% | |
+| blueprint picks at random | 29% | −47.8 ± 3.3 |
+| cornerstone picks at random | 71% | −5.6 ± 2.6 |
+| event answers at random | 71% | −5.6 ± 2.4 |
+| no trading | 75% | −1.4 ± 2.9 (not significant), and 6 fewer cards a run (24 → 18) |
+| no food rules or storage micro | 81% | +4.2 ± 2.5 (not significant: the expert's 40 commands a day add nothing) |
+| charter picks at random | 84% | **+7.5 ± 2.7: the expert's charter rule is worse than chance** |
+
+### 8.3 Decision audit (`tools/decision-audit.ts`, 48 maps, 927 cards, every option played to the end twice)
+
+Per card kind: the gap between the best and worst option, and how much each picker gives up against the best (score
+points: one charter is 1, a win 3). Ranges are the three 16-map halves.
+
+| Card | Cards | Best − worst | Expert gives up | Random gives up | Dice noise on one option |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| charter | 95 | 0.6–0.8 | 0.14–0.38 | 0.23–0.35 | 0.34–0.40 |
+| blueprint | 390 | 0.5–0.7 | 0.09–0.23 | 0.21–0.29 | 0.28–0.36 |
+| cornerstone | 225 | 0.3–0.5 | 0.12–0.14 | 0.13–0.22 | 0.17–0.33 |
+| event | 217 | 0.2–0.3 | 0.02–0.12 | 0.09–0.14 | 0.11–0.22 |
+
+- One card rarely decides a run: on only 1–12% of cards does the best option beat the worst by more than the dice noise.
+  Skill shows up over many cards (random blueprints cost 48 points of win rate), not in any single one.
+- **Charters (pooled lead over the card's average):** Daily bread +0.23, picked by the expert only about 30% of the time;
+  First planks +0.08, picked 100%; Woodsmoke +0.06, never picked; **A tasting −0.33**, which the expert avoids but players
+  who pick by how close a charter already is take 18–50% of the time. Settled in −0.05, taken by those players up to 67%.
+- **Blueprints:** the **apothecary (−0.26) and still house (−0.16) lose every time**, and the still house is still picked
+  17–46% of the time. Kiln and herb garden are also below average. Sawmill, tavern, carpenter, bakery and orchard are the
+  good picks; the carpenter is picked only about 30% of the time.
+- **Cornerstones:** Saint's day is the best (+0.24, always picked). Lumber guild (−0.17) and mason's lodge (−0.08) are
+  overpicked (50–77%); baker's row (+0.08) is almost never picked.
+- **Events:** the wedding, inspector and blight cards change nothing (best − worst under 0.1, both answers tie). Fever and
+  deserter are the only events with real stakes, and the right answer to each flips from map to map.

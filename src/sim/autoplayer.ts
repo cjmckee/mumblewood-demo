@@ -115,6 +115,7 @@ function newKinds(w: World, id: string) {
   return goods.filter(r => !can(r, w.owned) && can(r, [...w.owned, id])).length;
 }
 const plannedUses = (w: World, input: ResourceId) => built(w).some(b => { const r = plannedRecipe(w, b); return !!r && Object.keys(r.inputs).some(k => membersOf(k as InputKey).includes(input)); });
+const COMFORT_DRAFTS = ['cottage', 'tavern', 'brewery', 'ciderpress', 'pieoven'];
 const MOOD_BUILDINGS = ['tavern', 'brewery', 'ciderpress', 'pieoven', 'bathhouse', 'cottage', 'stage'];
 /**
  * Which recipes each workshop runs. A workshop makes the first recipe it can, so left alone the apothecary makes
@@ -834,7 +835,7 @@ export function charterChain(w: World): string[] {
  * Experiment switches for the balance tools. `advisor` makes the bot play from what's on screen (the complaint
  * panel) instead of its own rules; it's off by default because, so far, it plays worse (see the project doc).
  */
-export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, charterPlan: true, eventValues: true, off: [] as string[], skip: [] as string[] };
+export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, charterPlan: true, eventValues: true, moodAt: 45, comfortDraft: 0, off: [] as string[], skip: [] as string[] };
 
 // ---------- Explaining the bot ----------
 /** the open charter's best work progress so far, and the hour it last grew, per world */
@@ -991,7 +992,9 @@ export function autoDecide(w: World, style: 'greedy' | 'random' = 'greedy', rand
         if (!apply(w, { type: 'reroll' })) { note(w, { kind: 'decision', title: 'Blueprint reroll', lines: [`nothing wanted in ${offered}; ${Math.floor(w.gold)} gold covers the ${rerollCost(w) - 10} reroll`] }); continue; }
       }
       // routes: credit for each new kind of meal, drink or fine material the blueprint makes feedable right away
-      const rank2 = (id: string) => rank(id) - (BOT.routes ? newKinds(w, id) * 3 : 0) + (ROUTE_AVOID.includes(id) ? 1000 : 0);
+      // an experiment (BOT.comfortDraft): comforts against the frontier's wear drafted early, before the charter's own needs
+      const comfortPull = (id: string) => (BOT.comfortDraft && COMFORT_DRAFTS.includes(id) && !w.owned.includes(id) && !(id !== 'tavern' && DRINK_MAKERS.includes(id) && DRINK_MAKERS.some(x => w.owned.includes(x))) ? -BOT.comfortDraft : 0);
+      const rank2 = (id: string) => rank(id) + comfortPull(id) - (BOT.routes ? newKinds(w, id) * 3 : 0) + (ROUTE_AVOID.includes(id) ? 1000 : 0);
       option = d.options.map(rank2).reduce((best, p, i, arr) => (p < arr[best] ? i : best), 0);
       if (TRACE.on) note(w, { kind: 'decision', title: 'Blueprint pick', better: 'lower', chosen: d.options[option], options: d.options.map(id => ({ id, parts: rankParts(id), score: rank2(id) })) });
     } else if (d.kind === 'perk') {
@@ -1265,7 +1268,7 @@ export function autoBuild(w: World, options: { construction?: boolean } = {}) {
     if (BOT.wants && w.owned.includes('cottage') && (unmetWants(w).homebody ?? 0) > 0 && stockOf(w, 'fine') >= 14 && !saving.includes('planks')) want.push('cottage');
     for (const id of BLUEPRINT_PRIORITY.slice(0, 2)) if (w.owned.includes(id) && count(id) === 0) want.push(id);
     if (count('storehouse') === 0 && day(w) >= 3) want.push('storehouse');
-    if (moodCharter(w) || ((!BOT.advisor || BOT.moodBlock) && avgMood(w) < 45)) {
+    if (moodCharter(w) || ((!BOT.advisor || BOT.moodBlock) && avgMood(w) < BOT.moodAt)) {
       for (const id of MOOD_BUILDINGS) if (w.owned.includes(id) && count(id) === 0) want.push(id);
       const spare = w.res.wood > 45;
       if (count('flowerbed') < 6 && spare) want.push('flowerbed');
