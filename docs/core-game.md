@@ -290,7 +290,7 @@ points: one charter is 1, a win 3). Ranges are the three 16-map halves.
    3–24% of the time even with the buildings owned from day 1, and stronger wear hurts the expert most. Give each comfort a
    cheap, early answer (a cottage without planks, a drink without a tavern chain, a good meal from an upgraded stew
    kitchen), then retune wear. Target: expert above engaged above casual above novice, and 0.3–0.6 settlers lost a run.
-3. **Fix the charter choice: the card and the bot.** Daily bread is the best charter (+0.23) and is picked about 30% of
+3. **Fix the charter choice: the card and the bot.** *(Applied: §11.)* Daily bread is the best charter (+0.23) and is picked about 30% of
    the time; A tasting is a trap (−0.33) taken by up to half the players who pick by progress. Redesign or cut A tasting,
    show on the card what predicts finishing, and replace the expert's charter rule with one measured by the audit, so the
    bot is a ceiling again.
@@ -369,3 +369,51 @@ the card's average option):
   from a casual player is still mostly the charter and blueprint cards (§8.2), which proposals 3–5 address.
 - Nobody dies. Losing settlers is all leaving; illness and the disaster errands could carry a death risk if wanted.
 - A run is no shorter: winners finish on day 29–32, about 40 minutes at 1x.
+
+## 11. The charter choice (proposal 3, measured)
+
+**What changed**
+- **A fine cellar** (6 quality drinks made, mood 48+) replaces The cellar and Something for everyone in the core pool.
+  Near comforts made The cellar nearly free (a drink by the fire, the cider press known), and Something for everyone was
+  the trap (−0.33). Now each second charter sets up a stage of the Hall: Daily bread and Something hot its good meals,
+  A fine cellar its quality drinks. A card shows all three; which one suits depends on the map (grain, fish, apples).
+- **The staffing bug it exposed:** with 5 settlers the staffing hands out 4 jobs, food and wood first, then the charter's
+  chain gatherers-first. The orchard and herb garden took the last hands while 49 herbs piled up and the cider press and
+  still house stood empty. A gatherer whose goods the chain's workshops take are well stocked now waits its turn
+  (`BOT.stockedGatherers`). The expert finished A fine cellar 85% of the time, up from 73% (120 maps).
+- **The expert's charter rule.** It picked the charter with the least left to do. The decision audit (charters only,
+  96 maps, 192 cards, every option played to the end twice) showed that rule picking worse than headline picks.
+  Weighting the blueprints left to win changed no pick (the win plan counts the same for every second charter). The
+  expert now adds a track record per charter, its mean lead in the audit (`BOT.charterPrior`, weight 10; regenerate with
+  `tools/decision-audit.ts priors <samples>`), the way an experienced player remembers how each charter tends to go.
+- **The card** says which stage of the Hall a charter sets up ("Sets up the Hall: a good meal for each settler").
+
+**Charter audit** (lead over the card's average, in charters finished; a win counts 3):
+
+| Charter | Tier | Lead | Best on its card | Expert picked (old rule) |
+|---|---:|---:|---:|---:|
+| Daily bread | 2 | +0.19 | 89% | 29% |
+| Woodsmoke | 1 | +0.18 | 75% | 0% |
+| First planks | 1 | +0.13 | 77% | 99% |
+| Something hot | 2 | +0.12 | 84% | 20% |
+| Settled in | 1 | +0.07 | 70% | 18% |
+| A fine cellar | 2 | −0.30 | 56% | 51% |
+| Fed and rested | 1 | −0.38 | 47% | 19% |
+
+**The rule, expert only, 360 maps** (paired on the same maps):
+
+| Charter rule | Wins | On the 264 maps the audit didn't see |
+|---|---:|---|
+| Least left to do (old) | 81% | — |
+| Least left to do, blueprints to win ×3 | 81% | identical picks |
+| By the headline (progress already made) | 79% | −2.3 ± 3.0 against the old rule |
+| At random | 84% | +4.2 ± 3.0 |
+| **Track record (shipped)** | **91%** | **+9.5 ± 2.5 over the old rule, +5.3 ± 2.7 over random** |
+
+**What it shows**
+- The expert is the best charter picker again: it beats random picks out of sample.
+- The best rule is close to a fixed order of preference, so the charter choice today is about learning which ones
+  to avoid, not reading the run. A fine cellar and Fed and rested are rarely the best option on their cards. They
+  need tuning up until each is the best choice in some kind of run (a grove map, a colony short of beds) before the
+  choice turns on the run instead of on memory.
+- The staffing fix applies to every charter (Something hot's herb garden too).

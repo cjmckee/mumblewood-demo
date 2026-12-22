@@ -2,7 +2,9 @@
 // content left out never turning up.
 import assert from 'node:assert/strict';
 import { createWorld, apply, runHours, day, alive, canAbandon, World, comfortsOf, built } from '../src/sim/world';
-import { BUILDING_BY_ID } from '../src/sim/content';
+import { BUILDING_BY_ID, CHARTERS } from '../src/sim/content';
+import { charterPreview } from '../src/sim/charterplan';
+import { BOT } from '../src/sim/autoplayer';
 import { autoDecide, autoBuild } from '../src/sim/autoplayer';
 import { START } from '../src/sim/scenario';
 import { RESEARCH } from '../src/sim/content';
@@ -79,6 +81,14 @@ check(!built(cw).some(b => b.def === 'tavern'), 'no tavern was built (the drink 
 const drank = alive(cw).filter(c => comfortsOf(cw, c).some(k => k.key === 'drink' && k.met)).length;
 check(drank >= 2, `with cider in store and no tavern, settlers have a drink by the fire (${drank} of ${alive(cw).length})`);
 check(START.breaks.leaveBelow > 12, `a settler leaves after a day under mood ${START.breaks.leaveBelow}`);
+
+// the second charters each set up a stage of the Hall (§11), and the card says which
+const tier2 = CHARTERS.filter(c => c.tier === 2 && !off.charters.includes(c.id) && !c.sites?.length).map(c => c.id).sort();
+check(tier2.join() === 'bread,finecellar,hotpot', `the second charters are Daily bread, Something hot and A fine cellar (${tier2.join(', ')})`);
+check(charterPreview(cw, 'bread').readies.join() === 'a good meal for each settler', 'Daily bread sets up the Hall\u2019s good meals');
+check(charterPreview(cw, 'finecellar').readies.join() === 'a quality drink for each settler', 'A fine cellar sets up the Hall\u2019s quality drinks');
+check(charterPreview(cw, 'firstplanks').readies.join() === 'its materials', 'First planks sets up the Hall\u2019s materials');
+check(BOT.priorWeight > 0 && tier2.every(id => id in BOT.charterPrior), 'the expert has a track record for every second charter');
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);

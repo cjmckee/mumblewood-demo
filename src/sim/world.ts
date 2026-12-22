@@ -3540,8 +3540,9 @@ function triggerEvent(w: World) {
 /** what a stock condition counts, in words: a category's name when it's the whole category, otherwise the goods */
 const STOCK_PLURAL: Partial<Record<ResourceId, string>> = { pie: 'fruit pies', fishpie: 'fish pies', honeycake: 'honey cakes', supper: 'ploughman\u2019s suppers', harvest: 'harvest suppers', tonic: 'tonics', poultice: 'poultices', cordial: 'cordials' };
 export function stockName(goods: ResourceId[]) {
-  // a tier and everything above it reads as "good+ meals"; the top tier as "quality drinks"
-  for (const [cat, list] of [['meals', MEALS], ['drinks', CATEGORIES.drink.members]] as const) for (const t of ['good', 'quality'] as GoodTier[]) {
+  // a tier and everything above it reads as "good+ meals"; the top tier as "quality drinks" (checked first: with no
+  // good drinks, good-and-above and quality are the same two)
+  for (const [cat, list] of [['meals', MEALS], ['drinks', CATEGORIES.drink.members]] as const) for (const t of ['quality', 'good'] as GoodTier[]) {
     const tier = atLeast(list, t);
     if (tier.length > 1 && tier.length === goods.length && tier.every(r => goods.includes(r))) return t === 'quality' ? `quality ${cat}` : `${t}+ ${cat}`;
   }
