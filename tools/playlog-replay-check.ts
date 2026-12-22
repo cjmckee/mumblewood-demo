@@ -21,9 +21,13 @@ ok(!replay(broken).ok, 'a log missing one command does not pass as a match');
 
 const m = metrics(expert);
 ok(m.agreeWithBot === 1, `the expert agrees with itself on every card (${m.choices} cards)`);
-// placing one log is a judgement on its timing, so it's checked on three: most must land on the expert
+// placing one log is a judgement on its timing, so it's checked on three. Staffing is measured by how often it changes,
+// which a calm colony gives little reason to do: the expert's brain looking every hour or every four hours both count,
+// so long as one lands on the hourly expert and a casual player's log lands elsewhere
 const placed = [m.nearestPersona, ...[8919, 16838].map(seed => metrics(botlog('expert', seed, 12)).nearestPersona)];
-ok(placed.filter(id => id === 'expert').length >= 2, `the expert's logs are placed on the expert (got ${placed.join(', ')})`);
+ok(placed.every(id => id === 'expert' || id === 'expert-4h') && placed.includes('expert'), `the expert's logs are placed on the expert's brain (got ${placed.join(', ')})`);
+const casual = metrics(hands).nearestPersona;
+ok(casual !== 'expert' && casual !== 'expert-4h', `a casual player's log is placed elsewhere (got ${casual})`);
 // (within three hours: with no caravan to trade at, a finished building is often followed by nothing to do for a while)
 ok(m.fit.micro && m.reactionHours != null && m.reactionHours <= 3, `the expert micromanages and reacts within three hours (${m.reactionHours} h)`);
 

@@ -1,7 +1,8 @@
 // The core game (docs/core-game.md): one map, no strain, no research, newcomers without a card, one finale, and the
 // content left out never turning up.
 import assert from 'node:assert/strict';
-import { createWorld, apply, runHours, day, alive, canAbandon, World } from '../src/sim/world';
+import { createWorld, apply, runHours, day, alive, canAbandon, World, comfortsOf, built } from '../src/sim/world';
+import { BUILDING_BY_ID } from '../src/sim/content';
 import { autoDecide, autoBuild } from '../src/sim/autoplayer';
 import { START } from '../src/sim/scenario';
 import { RESEARCH } from '../src/sim/content';
@@ -67,6 +68,17 @@ check(canAbandon(second) == null, 'a second charter can still be abandoned');
 const wanted = new Set(runs.flatMap(w => w.colonists.flatMap(c => c.wants ?? [])));
 check(!wanted.has('bather') && !wanted.has('musicLover'), `no wants for left-out buildings (seen: ${[...wanted].join(', ')})`);
 check(runs.some(w => w.status === 'won' || w.charterTier === 3), 'some run reaches the finale');
+
+// the comforts are near at hand (§10): a wood-only cottage, the orchard and cider press known, a drink by the fire
+const cw = createWorld(1000);
+check(['cottage', 'orchard', 'ciderpress'].every(id => cw.owned.includes(id)), 'the cottage, orchard and cider press are known from the start');
+check(!('fine' in BUILDING_BY_ID.cottage.cost) && (BUILDING_BY_ID.cottage.cost.wood ?? 0) > 0, 'a cottage is built of wood alone');
+cw.res.cider = 40;
+runHours(cw, 48);
+check(!built(cw).some(b => b.def === 'tavern'), 'no tavern was built (the drink test needs none)');
+const drank = alive(cw).filter(c => comfortsOf(cw, c).some(k => k.key === 'drink' && k.met)).length;
+check(drank >= 2, `with cider in store and no tavern, settlers have a drink by the fire (${drank} of ${alive(cw).length})`);
+check(START.breaks.leaveBelow > 12, `a settler leaves after a day under mood ${START.breaks.leaveBelow}`);
 
 console.log(failed ? `\n${failed} failed` : '\nall passed');
 process.exit(failed ? 1 : 0);
