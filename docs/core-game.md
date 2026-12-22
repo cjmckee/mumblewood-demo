@@ -410,6 +410,18 @@ the card's average option):
 | At random | 84% | +4.2 ± 3.0 |
 | **Track record (shipped)** | **91%** | **+9.5 ± 2.5 over the old rule, +5.3 ± 2.7 over random** |
 
+**All four players, 360 maps, shipped defaults** (paired against §10's defaults on the same maps):
+
+| | Expert | Engaged | Casual | Novice |
+|---|---:|---:|---:|---:|
+| Wins | 91% | 86% | 68% | 61% |
+| Against §10 | +7.8 ± 2.4 | +2.5 ± 2.6 | −3.9 ± 3.4 | −8.3 ± 3.4 |
+| Settlers who left a run | 0.53 | 0.36 | 0.17 | 0.19 |
+
+The skill gap widened: expert over casual 23.1 ± 2.8 (was 11.4), engaged over casual 17.5 ± 3.0, casual over novice
+7.5 ± 3.3 (was 3.1, within noise). Players who pick charters by the headline or at random now meet a trap on every
+second-charter card.
+
 **What it shows**
 - The expert is the best charter picker again: it beats random picks out of sample.
 - The best rule is close to a fixed order of preference, so the charter choice today is about learning which ones
