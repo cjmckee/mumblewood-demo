@@ -1568,7 +1568,8 @@ export class UI {
     };
     const rows = p.conditions.map(x => `<span class="cond${x.met ? ' met' : ''}"><span class="ct"><i aria-hidden="true">${x.met ? '✓' : '○'}</i>${esc(x.text)}${x.have ? ` <em>${esc(x.have)}</em>` : ''}</span>`
       + `${x.route && !x.met ? route(x.route) : ''}${x.routes && !x.met ? x.routes.map(r => route(r.route, r.good)).join('') : ''}</span>`).join('');
-    return { title: c.name, body: `<span class="conds">${rows}</span>`, tag: '', cls: 'charter' };
+    const readies = p.readies.length ? `<span class="cond readies"><span class="ct"><i aria-hidden="true">★</i>Sets up the Hall: ${esc(p.readies.join(', '))}</span></span>` : '';
+    return { title: c.name, body: `<span class="conds">${rows}${readies}</span>`, tag: '', cls: 'charter' };
   }
 
   /** a cornerstone: its own icon, the bonus, and any cost marked apart */

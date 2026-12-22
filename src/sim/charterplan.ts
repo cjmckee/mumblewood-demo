@@ -10,7 +10,8 @@ export interface RouteStep { def: string; how: StepHow; research?: string }
 /** ready: something built makes it; steps: buildings still needed, cheapest chain first; never: this map can't */
 export interface Route { state: 'ready' | 'steps' | 'never'; steps: RouteStep[]; by?: string }
 export interface ConditionPreview { text: string; have: string; met: boolean; route?: Route; routes?: { good: ResourceId; route: Route }[] }
-export interface CharterPreview { id: string; conditions: ConditionPreview[]; rewards: string[] }
+/** readies: the finale stages its goods prepare (the Hall's materials, good meals, quality drinks), for charters below it */
+export interface CharterPreview { id: string; conditions: ConditionPreview[]; rewards: string[]; readies: string[] }
 
 const STEP_COST: Record<StepHow, number> = { build: 1, study: 2, draft: 3 };
 const PLURAL: Partial<Record<ResourceId, string>> = { pie: 'fruit pies', fishpie: 'fish pies', tonic: 'tonics', poultice: 'poultices' };
@@ -144,7 +145,20 @@ export function charterPreview(w: World, id: string): CharterPreview {
     rewards.push(`strain −${Math.round(START.relief.charter * 100)}%`, 'a cornerstone');
     if (START.patience.on) rewards.push(START.patience.charter >= 100 ? 'the Crown\u2019s patience back to full' : `+${START.patience.charter} patience`);
   }
-  return { id, conditions, rewards };
+  return { id, conditions, rewards, readies: def.tier === 3 ? [] : readiesHall(def.metric) };
+}
+/**
+ * The Hall's stages a charter's goods prepare: planks, bricks or wicker for its materials, good meals or better for the
+ * meal each, quality drinks for the drink each. What a charter leaves behind is most of what it's worth (docs §11).
+ */
+export function readiesHall(m: CharterMetric): string[] {
+  const goods = (m.kind === 'all' ? m.parts : [m]).flatMap(p => ('resources' in p ? p.resources : []) as ResourceId[]);
+  const rank = (r: ResourceId) => ['plain', 'good', 'quality'].indexOf(TIER[r] ?? 'plain');
+  const out: string[] = [];
+  if (goods.some(r => CATEGORIES.fine.members.includes(r))) out.push('its materials');
+  if (goods.some(r => MEALS.includes(r) && rank(r) >= 1) && !goods.some(r => MEALS.includes(r) && rank(r) < 1)) out.push('a good meal for each settler');
+  if (goods.some(r => CATEGORIES.drink.members.includes(r) && rank(r) >= 2) && !goods.some(r => CATEGORIES.drink.members.includes(r) && rank(r) < 2)) out.push('a quality drink for each settler');
+  return out;
 }
 
 /** routes for one condition while the charter is under way: the missing buildings for its goods (per kind for variety) */
