@@ -387,7 +387,9 @@ const FOCUS: Record<string, string[]> = {
   bread: ['mill', 'bakery', 'field'], hotpot: ['smokehouse', 'cookhouse', 'rawFood', 'herbgarden'],
   roof: ['sawmill', 'kiln', 'drinks', 'tavern', 'field', 'apiary'],
   // drinks drunk: they're drunk at the tavern, so it stays open while the makers keep it stocked
-  taproom: ['drinks', 'tavern', 'field', 'orchard', 'apiary'], hearty: ['apothecary', 'herbgarden', 'apiary', 'clinic'],
+  taproom: ['drinks', 'tavern', 'field', 'orchard', 'apiary'],
+  // quality drinks made: the press or brewery and the still house (the chain staffs the crops and herbs)
+  finecellar: ['drinks'], hearty: ['apothecary', 'herbgarden', 'apiary', 'clinic'],
   menu: ['kitchen', 'smokehouse', 'cookhouse', 'bakery', 'rawFood'], tasting: ['drinks', 'apothecary', 'herbgarden', 'field', 'apiary'],
   hall: ['sawmill', 'kiln', 'claypit', 'woodcutter', 'smokehouse', 'bakery', 'cookhouse', 'pieoven', 'supperhouse', 'drinks'], longtable: ['sawmill', 'drinks', 'smokehouse', 'bakery', 'cookhouse', 'pieoven', 'supperhouse', 'mill', 'rawFood'],
 };
@@ -840,7 +842,7 @@ export function charterChain(w: World): string[] {
  * Experiment switches for the balance tools. `advisor` makes the bot play from what's on screen (the complaint
  * panel) instead of its own rules; it's off by default because, so far, it plays worse (see the project doc).
  */
-export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, charterPlan: true, eventValues: true, moodAt: 45, comfortDraft: 0, comfortBuild: true, off: [] as string[], skip: [] as string[] };
+export const BOT = { staff: true, foodRules: true, storage: true, winPlan: true, smallColony: true, dailyQuality: true, supperRules: true, urgentClinic: true, clinicWoodBuffer: 10, seasonalStaffing: true, feasibleVariety: true, summerBank: false, summerService: false, fineInputs: true, plannedRoughDemand: true, chainGatherers: true, roughPlanks: true, roughPlankBudget: 12, roughWoodStart: 35, roughWoodStop: 20, roughKeepWinterReserve: false, clothingReserve: false, clothingDeadline: false, clothingBatch: false, researchFeasible: false, populationTargets: false, randomize: [] as string[], blur: {} as Record<string, number>, trade: true, shopsByStore: false, layout: true, hutPull: 0.3, recipes: true, rateStaffing: false, unlockChain: true, ruleGap: true, hallMood: true, varietyRules: true, bankDrinks: true, bankHall: false, chainBeforeWinter: true, effortPick: true, comfortsFirst: false, recruitCap: 99, recruitExtra: 4, comforts: true, abandonAfter: 0, foodDepot: 'food' as false | 'food' | 'meals', laborersPer: 5, advisor: false, gate: true, ranked: true, comfort: 'strict' as 'strict' | 'econ' | 'none', rescue: false, rescueAt: 40, moodBlock: false, reroll: true, variety: false, routes: false, finaleRoutes: true, routeOnlyReserve: true, finaleFare: true, push: 'rule' as 'rule' | 'never' | 'always', pushDays: 3, billOrder: true, downstreamFirst: true, wants: true, chainReserve: true, chainFirst: true, rawCounts: true, skipUnused: true, fineCap: 40, routeGatherers: true, plankFirst: true, charterPlan: true, eventValues: true, moodAt: 45, comfortDraft: 0, comfortBuild: true, stockedGatherers: true, off: [] as string[], skip: [] as string[] };
 
 // ---------- Explaining the bot ----------
 /** the open charter's best work progress so far, and the hour it last grew, per world */
@@ -1421,7 +1423,7 @@ export function staffWants(w: World): Record<string, number> {
   const daily = BOT.dailyQuality && mealTotal(w) >= pop * 1.5 && !pushing(w) ? ['bakery', 'cookhouse', 'pieoven', 'supperhouse'].find(id => built(w).some(b => b.def === id && recipesOf(b).some(r => TIER[r.output] === 'good' && MEALS.includes(r.output) && Object.keys(r.inputs).every(k => membersOf(k as InputKey).some(m => suppliable(w, m, LADDER)))))) : undefined;
   const second = (BOT.variety && comfy ? ['bakery', 'cookhouse', 'pieoven', 'supperhouse'].find(id => built(w).some(b => b.def === id && plannedRecipe(w, b) && MEALS.includes(plannedRecipe(w, b)!.output))) : undefined) ?? daily;
   const hall = w.buildings.find(b => b.def === 'hall' && !b.built);
-  const charterDrinks = (ch === 'roof' && drinkTotal(w) < 18) || (ch === 'taproom' && drinkTotal(w) < pop * 1.5) || ch === 'tasting' || (hall && (hall.stage ?? 0) >= 1) || (ch === 'longtable' && drinkTotal(w) < pop * 1.5);
+  const charterDrinks = (ch === 'roof' && drinkTotal(w) < 18) || (ch === 'taproom' && drinkTotal(w) < pop * 1.5) || ch === 'tasting' || ch === 'finecellar' || (hall && (hall.stage ?? 0) >= 1) || (ch === 'longtable' && drinkTotal(w) < pop * 1.5);
   // a finale that serves drinks needs them banked: the tavern shuts while they build up, and the brewers get more hands
   const bank = BOT.bankDrinks ? drinksToBank(w) : 0;
   const drinksWanted = bank > 0 ? 4 : charterDrinks ? 2 : drinkTotal(w) < 15 && built(w).some(b => b.def === 'tavern') ? 1 : 0;
@@ -1486,6 +1488,18 @@ function pilingUp(w: World, kind: string) {
   const outs = new Set(bs.flatMap(b => enabledRecipes(b).map(r => r.output)));
   return outs.size > 0 && [...outs].every(r => w.res[r] >= Math.max(20, alive(w).length * 2));
 }
+/**
+ * A gatherer on the charter's chain whose goods the chain's workshops take are already well stocked (49 herbs and no
+ * cider pressed): it waits its turn, so the workshop downstream gets the hand (BOT.stockedGatherers)
+ */
+function stockedGatherer(w: World, kind: string, chainDefs: string[]) {
+  if (!BOT.stockedGatherers) return false;
+  const bs = built(w).filter(b => defsOf(kind).includes(b.def) && recipesOf(b).every(r => !Object.keys(r.inputs).length));
+  if (!bs.length) return false;
+  const taken = new Set(chainDefs.flatMap(id => (BUILDING_BY_ID[id]?.recipes ?? []).flatMap(r => Object.keys(r.inputs).flatMap(k => membersOf(k as InputKey)))));
+  const outs = [...new Set(bs.flatMap(b => recipesOf(b).map(r => r.output)))].filter(r => taken.has(r));
+  return outs.length > 0 && outs.every(r => w.res[r] >= Math.max(12, alive(w).length * 2));
+}
 /** How many workers the bot wants in each building right now: essentials first, then the charter, then extras. */
 export function staffPlan(w: World, explain = false): Map<number, number> {
   const pop = alive(w).filter(c => !bedridden(c)).length;
@@ -1493,7 +1507,8 @@ export function staffPlan(w: World, explain = false): Map<number, number> {
   const want = staffWants(w);
   // gatherers before the workshops they feed: a cider press with no one in the orchard presses nothing (BOT.smallColony)
   const gathers = (id: string) => (BUILDING_BY_ID[id]?.recipes ?? []).some(r => !Object.keys(r.inputs).length) ? 0 : 1;
-  const chain = (BOT.smallColony ? [...charterChain(w)].sort((a, b) => gathers(a) - gathers(b)) : charterChain(w)).map(kindFor);
+  const chainDefs = charterChain(w);
+  const chain = (BOT.smallColony ? [...chainDefs].sort((a, b) => gathers(a) - gathers(b)) : chainDefs).map(kindFor);
   for (const k of chain) want[k] = Math.max(want[k] ?? 0, 2);
   // a skeleton crew keeps its jobs going and builds with whoever is left
   const extraHands = fixesOf(w).reduce((n, f) => n + ('laborers' in f ? f.laborers : 0), 0);
@@ -1543,9 +1558,9 @@ export function staffPlan(w: World, explain = false): Map<number, number> {
   // cooked meals before books: raw berries make people ill, and a kitchen standing idle while the scholar reads is the
   // first thing a player would fix (BOT.smallColony)
   // and the charter's own workshops before either: a built sawmill for First planks gets its sawyer before the cook
-  if (BOT.smallColony) { give('woodcutter', 1); if (chainFirst) { stage = 'charter chain first'; for (const k of chain) give(k, 1); stage = 'essentials'; } give('kitchen', 1); if (!chainFirst && !waitingOnPlanks) give('desk', 1); }
+  if (BOT.smallColony) { give('woodcutter', 1); if (chainFirst) { stage = 'charter chain first'; for (const k of chain) if (!stockedGatherer(w, k, chainDefs)) give(k, 1); stage = 'essentials'; } give('kitchen', 1); if (!chainFirst && !waitingOnPlanks) give('desk', 1); }
   else { give('woodcutter', 1); if (!chainFirst) give('desk', 1); give('kitchen', 1); }
-  if (chainFirst) { stage = 'charter chain first'; for (const k of chain) give(k, 1); stage = 'essentials'; give('desk', 1); }
+  if (chainFirst) { stage = 'charter chain first'; for (const k of chain) if (!stockedGatherer(w, k, chainDefs)) give(k, 1); stage = 'essentials'; give('desk', 1); }
   if (BOT.summerService && seasonOf(w).season === 'summer' && !famine && drinkTotal(w) >= 0.3) {
     stage='summer tavern service';give('tavern',1);
   }
@@ -1583,7 +1598,7 @@ export function staffPlan(w: World, explain = false): Map<number, number> {
   // the charter's chain gets its first hands before the winter stores take the rest
   if (BOT.chainBeforeWinter && !BOT.rateStaffing) {
     stage = 'charter chain';
-    for (const k of chain) give(k, 1);
+    for (const k of chain) if (!stockedGatherer(w, k, chainDefs)) give(k, 1);
     stage = 'winter stores';
     if (foodTotal(w) < ws.food) give('rawFood', (given.rawFood ?? 0) + 2);
     if (w.res.wood < ws.wood) give('woodcutter', (given.woodcutter ?? 0) + 2);
@@ -1594,7 +1609,7 @@ export function staffPlan(w: World, explain = false): Map<number, number> {
   give('sawmill', 1);
   stage = 'charter chain';
   // one worker along the charter's chain, then a second
-  for (const k of chain) give(k, 1);
+  for (const k of chain) if (!stockedGatherer(w, k, chainDefs)) give(k, 1);
   // the second hands go downstream first, and not to a step whose goods are already piling up (a mill with a
   // hundred flour and no bread made from it)
   if (BOT.downstreamFirst) { for (const k of [...chain].reverse()) if (!pilingUp(w, k)) give(k, 2); }

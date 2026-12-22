@@ -221,7 +221,7 @@ export const START: Start = {
     off: {
       // one finale (the Hall: won more often and sooner); of the second charters, A varied table finished 53% on this map,
       // A good table overlaps Daily bread and Something hot, and Raise the roof was the slowest (core run, 360 maps)
-      charters: ['longtable', 'menu', 'goodtable', 'roof'],
+      charters: ['longtable', 'menu', 'goodtable', 'roof', 'taproom', 'tasting'],
       // blueprints the bot was offered and almost never took (the clothing chain never; the rest under 10 runs in 120),
       // and two decorations never built
       buildings: ['trapper', 'tanner', 'tailor', 'flaxfield', 'weaver', 'supperhouse', 'cellar', 'stage', 'bathhouse', 'bench', 'statue'],
