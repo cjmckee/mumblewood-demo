@@ -283,10 +283,10 @@ points: one charter is 1, a win 3). Ranges are the three 16-map halves.
 
 ## 9. Proposals (where we are weak, and what to explore next)
 
-1. **Cut the cards that decide nothing.** The caravan (a quarter of all cards, worth −1.4 ± 2.9 when switched off) and
+1. **Cut the cards that decide nothing.** *(Applied: d27593b.)* The caravan (a quarter of all cards, worth −1.4 ± 2.9 when switched off) and
    the wedding, inspector and blight cards. Measured: 30% fewer cards, no loss in wins (§8.4). Trading can come back later
    as something that isn't a card.
-2. **Make comforts reachable, so the frontier's wear becomes a decision.** Today wear is a flat tax: comforts are met
+2. **Make comforts reachable, so the frontier's wear becomes a decision.** *(Applied: §10.)* Today wear is a flat tax: comforts are met
    3–24% of the time even with the buildings owned from day 1, and stronger wear hurts the expert most. Give each comfort a
    cheap, early answer (a cottage without planks, a drink without a tavern chain, a good meal from an upgraded stew
    kitchen), then retune wear. Target: expert above engaged above casual above novice, and 0.3–0.6 settlers lost a run.
@@ -300,3 +300,62 @@ points: one charter is 1, a win 3). Ranges are the three 16-map halves.
    needs this; take it after charter 2".
 5. **Fewer, bigger choices.** On only 1–12% of cards does the best option beat the worst by more than the dice. Fewer
    blueprint and cornerstone cards, each with larger stakes, would make each decision felt and shorten the run further.
+
+## 10. Comforts near at hand (proposal 2, measured)
+
+**What changed** (`START.core.comforts`, `START.breaks`, `BOT.comfortBuild`):
+- The cottage, orchard and cider press are known from the start (no blueprint needed).
+- A cottage costs 14 wood, no planks.
+- A settler can have their evening drink by the fire; a tavern still gives more fun.
+- A good meal counts as a comfort for 3 days instead of 1.
+- The frontier's wear is stronger: 6/14/22 a day by standing (was 2/6/10).
+- A settler leaves after a day under mood 20 (was 12). The advisor's "may leave" warning follows the line.
+- The bot builds comforts when the wear is on and its basics are up: cottages for half the colony, then an orchard,
+  cider press or brewery while fewer than 60% have had a drink this week.
+
+**Arms** (360 maps, day 45, lean card set; wins, and settlers who left a run):
+
+| Arm | Expert | Engaged | Casual | Novice | Left (exp / eng / cas / nov) |
+|---|---:|---:|---:|---:|---|
+| Lean default (wear 2/6/10, comforts as before) | 80% | 79% | 74% | 67% | 0.26 / 0.11 / 0.08 / 0.09 |
+| Wear 4/11/18, comforts as before | 74% | 74% | 73% | 58% | 0.54 / 0.32 / 0.33 / 0.27 |
+| Near comforts, wear 2/6/10 | 83% | 85% | 83% | 72% | 0.04 / 0.07 / 0.04 / 0.04 |
+| Near comforts, wear 4/11/18 | 86% | 84% | 79% | 72% | 0.13 / 0.09 / 0.09 / 0.09 |
+| Near comforts, wear 4/11/18, bot not building comforts | 85% | 82% | 77% | 72% | 0.12 / 0.09 / 0.10 / 0.09 |
+| Near comforts, wear 6/14/22 | 83% | 85% | 73% | 70% | 0.17 / 0.14 / 0.13 / 0.13 |
+| Near comforts, wear 6/14/22, leave under 20 (120 maps) | 84% | 85% | 71% | 67% | 0.50 / 0.39 / 0.19 / 0.32 |
+| Near comforts, wear 6/14/22, leave under 25 (120 maps) | 83% | 80% | 73% | 67% | 1.01 / 0.65 / 0.38 / 0.56 |
+
+**What it shows**
+- Stronger wear with comforts out of reach is a flat tax: everyone loses wins, the novice most (−9), and the expert
+  loses the most settlers.
+- Near comforts turn the wear into something players answer. Wins rise for those who build them, and a gap opens:
+  expert and engaged about 84%, casual about 73%, novice about 69% (it was 80 / 79 / 74 / 67).
+- With near comforts, departures fall to near zero unless the leaving line rises. At 20, 0.2–0.5 settlers leave a run,
+  in the target range; at 25, the expert loses one a run.
+- The bot's own comfort building is worth little (+1–2, within noise): knowing the buildings is what matters, and the
+  existing staffing already uses them.
+- The expert loses more settlers than the casual player at the same wear. Its food rules keep good meals back for
+  charters and the finale, so its settlers miss the meal comfort. Switching its food rules off (120 maps, leave under 25)
+  cut departures from 1.01 to 0.63 and won 86% against 83%. That's a real trade-off a player faces too (spend the pies on
+  the charter or on the settlers), so the bot is left as it is.
+- Deaths stay near zero (0.00–0.05): illness and events still don't kill. Losing settlers comes from leaving.
+
+**Shipped:** near comforts, wear 6/14/22, leave under 20, the bot building comforts. Confirmed on 360 maps (ac8bba4):
+
+| | Expert | Engaged | Casual | Novice |
+|---|---:|---:|---:|---:|
+| Wins | 84% | 83% | 72% | 69% |
+| Against the lean default, paired | +3.6 ± 2.8 | +4.4 ± 2.9 | −1.4 ± 3.2 | +1.9 ± 3.5 |
+| Settlers who left a run | 0.47 | 0.43 | 0.27 | 0.36 |
+| Deaths a run | 0.01 | 0.00 | 0.01 | 0.01 |
+
+The skill gap, paired on the same maps (lean default → now): expert over casual 6.4 ± 3.2 → 11.4 ± 2.9; engaged over
+casual 5.3 → 11.1; casual over novice 6.4 → 3.1 (both within noise). Engaging with the comforts is now worth about
+11 points, and every player loses a settler every two to four runs.
+
+**Still open**
+- Casual and novice are hard to tell apart (3 ± 3). The comforts reward players who look often; what separates a novice
+  from a casual player is still mostly the charter and blueprint cards (§8.2), which proposals 3–5 address.
+- Nobody dies. Losing settlers is all leaving; illness and the disaster errands could carry a death risk if wanted.
+- A run is no shorter: winners finish on day 29–32, about 40 minutes at 1x.
