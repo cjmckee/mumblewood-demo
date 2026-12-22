@@ -20,6 +20,7 @@
 // Usage: npx tsx tools/decision-audit.ts [runs=48] [horizon=10] [reseeds=2] [procs=4] [kinds=charter,blueprint,perk,event] [first=0]
 //        (seeds 1000 + i·7919 for i from `first`, the persona harness's seeds)
 //        npx tsx tools/decision-audit.ts run <seed,seed,...> <horizon> <reseeds> <kinds>   (one worker: JSON lines)
+//        npx tsx tools/decision-audit.ts priors <samples.jsonl...>   (the bot's charter track record, BOT.charterPrior)
 //        npx tsx tools/decision-audit.ts report <samples.jsonl> [more.jsonl ...]            (report saved samples together)
 // Samples are written to dist/audit/<stamp>.jsonl.
 import { spawn } from 'node:child_process';
@@ -192,6 +193,17 @@ async function main() {
 if (process.argv[2] === 'run') {
   const [seeds, horizon, reseeds, kinds] = process.argv.slice(3);
   for (const seed of seeds.split(',').map(Number)) for (const s of runSeed(seed, Number(horizon), Number(reseeds), kinds.split(','))) process.stdout.write(JSON.stringify(s) + '\n');
+} else if (process.argv[2] === 'priors') {
+  // the bot's charter track record (BOT.charterPrior): each charter's mean lead over its card's average, in charters
+  // finished, from audits played to the end of the run
+  const samples: Sample[] = process.argv.slice(3).flatMap(file => readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter((s: Sample) => s.kind === 'charter');
+  const lead = new Map<string, number[]>();
+  for (const s of samples) {
+    const m = s.scores.map(r => r.reduce((a, b) => a + b, 0) / r.length), avg = m.reduce((a, b) => a + b, 0) / m.length;
+    s.options.forEach((id, i) => lead.set(id, [...(lead.get(id) ?? []), m[i] - avg]));
+  }
+  const out = Object.fromEntries([...lead].map(([id, xs]) => [id, +(xs.reduce((a, b) => a + b, 0) / xs.length).toFixed(2)]).sort((a, b) => (b[1] as number) - (a[1] as number)));
+  console.log(`${samples.length} charter cards; paste into BOT.charterPrior:\n${JSON.stringify(out)}`);
 } else if (process.argv[2] === 'report') {
   report(process.argv.slice(3).flatMap(file => readFileSync(file, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))));
 } else main().catch(e => { console.error(e); process.exit(1); });
