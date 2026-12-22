@@ -354,6 +354,16 @@ The skill gap, paired on the same maps (lean default → now): expert over casua
 casual 5.3 → 11.1; casual over novice 6.4 → 3.1 (both within noise). Engaging with the comforts is now worth about
 11 points, and every player loses a settler every two to four runs.
 
+**Decision audit on the new defaults** (48 maps, 878 cards, each option played to the end twice; lead = win-rate lead over
+the card's average option):
+- Charters: Daily bread is still the best (+0.16) and the expert takes it 20% of the time. The expert's rule takes
+  First planks and A taproom whenever offered (100%); the taproom is now below average (−0.06), since a drink no longer
+  needs a tavern. A tasting is less of a trap (−0.10, was −0.33). On tier-2 charter cards, picking by the headline
+  beats the expert's rule (88% against 71% of cards picked within noise of the best).
+- Blueprints: the apothecary is still the costliest pick (−0.20). The still house moved from −0.16 to +0.08: with
+  drinks easier, it's the quality drink the Hall needs.
+- Cornerstones and events still decide little (best beats worst by more than the dice on 4–9% of cards).
+
 **Still open**
 - Casual and novice are hard to tell apart (3 ± 3). The comforts reward players who look often; what separates a novice
   from a casual player is still mostly the charter and blueprint cards (§8.2), which proposals 3–5 address.
